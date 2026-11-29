@@ -52,3 +52,6 @@ Null candidate cells represent unfilled ranks.
 MRR@5 averages the reciprocal rank of the correct reference over labelled
 BibTeX entries. An entry with null ground truth or without a correct reference
 among the five candidates contributes zero if the entry was labelled.
+Reproducing the score requires the E1 ground-truth and publication-split
+artifacts used for the release. The ground-truth keys identify the queries
+included in the denominator.

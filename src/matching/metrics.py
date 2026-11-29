@@ -17,6 +17,7 @@ from .validate_predictions import (
     _index,
     _require_keys,
     read_labels,
+    read_partitions,
 )
 
 
@@ -29,13 +30,15 @@ def reciprocal_rank_at_5(groundtruth, candidates):
     return 0.0
 
 
-def evaluate_predictions(predictions, labels):
+def evaluate_predictions(predictions, labels, splits):
     table = pq.read_table(predictions)
     if not table.schema.equals(PREDICTIONS_SCHEMA):
         raise ValueError("predictions: expected the final M3 schema")
     rows = _index(table.to_pylist(), ENTRY_KEY, "predictions")
-    labelled = read_labels(labels)
+    partitions = read_partitions(splits)
+    labelled = read_labels(labels, partitions)
     _require_keys(labelled.keys(), labelled.keys() & rows.keys(), "labels")
+    _require_keys({paper for paper, _ in rows}, partitions.keys(), "prediction publications")
     totals = {"valid": 0.0, "test": 0.0}
     counts = dict.fromkeys(totals, 0)
     for key, row in rows.items():
@@ -43,9 +46,9 @@ def evaluate_predictions(predictions, labels):
         target = label[GROUNDTRUTH] if label is not None else None
         if row[GROUNDTRUTH] != target:
             raise ValueError(f"predictions: {key!r} has ground truth different from labels")
-        partition = row["partition"]
-        if partition != "train" and partition not in counts:
-            raise ValueError(f"predictions: {key!r} has invalid partition {partition!r}")
+        partition = partitions[key[0]]
+        if row["partition"] != partition:
+            raise ValueError(f"predictions: {key!r} has wrong partition {row['partition']!r}")
         if partition == "train" or label is None:
             continue
         candidates = [row[column] for column in CANDIDATE_COLUMNS]
@@ -64,10 +67,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--predictions", type=Path, required=True)
     parser.add_argument("--labels", type=Path, required=True)
+    parser.add_argument("--splits", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=Path("runtime/matching/mrr_report.json"))
     args = parser.parse_args()
     try:
-        report = evaluate_predictions(args.predictions, args.labels)
+        report = evaluate_predictions(args.predictions, args.labels, args.splits)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=args.out.parent) as directory:
             staged = Path(directory) / "mrr_report.json"

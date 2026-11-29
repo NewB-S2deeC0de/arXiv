@@ -412,16 +412,17 @@ dependency trước khi chạy vì E2 bổ sung `pandas`, `scikit-learn`, `rapid
 python -m pip install -r src/requirements.txt
 PYTHONPATH=src python -m matching.model \
   --bibtex runtime/parsed/bibtex.parquet \
-  --references runtime/exports \
+  --references runtime/exports/EXPORT_ID/references.parquet \
   --elements runtime/parsed/elements.parquet \
   --groundtruth runtime/matching/groundtruth.parquet \
+  --splits runtime/matching/publication_split.parquet \
   --output-dir runtime/matching
 ```
 
-`--references` nhận trực tiếp file `references.parquet` hoặc một thư mục; khi
-nhận thư mục, script chọn file `references.parquet` có mtime mới nhất. Input
-mặc định đã khớp cấu trúc trên nên có thể chạy `PYTHONPATH=src python -m
-matching.model`.
+`--references` nhận đường dẫn file hoặc thư mục. Khi nhận thư mục, script chọn
+snapshot hợp lệ mới nhất. Khi chạy bản bàn giao, dùng đường dẫn tệp của bộ dữ
+liệu chung. `--splits` đối chiếu file phân tập E1 với partition trong ground truth
+trước khi huấn luyện.
 
 Ground truth từ E1 có bốn cột `arxiv_id`, `citation_key`,
 `groundtruth_arxiv_id`, `partition`. Nhãn của một cặp là 1 khi
@@ -437,7 +438,7 @@ Sáu feature của mỗi cặp `(bibtex_entry, reference)`:
 | Feature | Ý tưởng |
 | --- | --- |
 | `feat_title_token_sort` | `rapidfuzz.fuzz.token_sort_ratio` của hai tiêu đề chia 100; chịu khác thứ tự từ. |
-| `feat_title_char_tfidf` | Cosine TF-IDF char n-gram 3–5, vocabulary fit trên toàn bộ tiêu đề; bắt lỗi chính tả/thay đổi nhỏ. |
+| `feat_title_char_tfidf` | Cosine TF-IDF char n-gram 3–5. Vocabulary và IDF được fit từ tiêu đề của publication train rồi áp dụng cho cả ba tập. |
 | `feat_author_jaccard` | Jaccard trên tập họ tác giả; `Family, Given` lấy `Family`, `Given Family` lấy token cuối. |
 | `feat_year_diff` | `|year_bib - year_ref|`, thiếu một bên thì 5.0; thời gian xuất bản là tín hiệu mạnh. |
 | `feat_doi_match` | 1.0 khi cả hai DOI tồn tại và bằng nhau sau `lower()/strip()`, ngược lại 0.0. |

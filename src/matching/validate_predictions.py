@@ -43,8 +43,7 @@ def _require_keys(actual, expected, name):
         )
 
 
-def read_scope(splits, bibtex):
-    """Return the authoritative partition map and expected BibTeX keys."""
+def read_partitions(splits):
     split_rows = pq.read_table(splits, columns=["arxiv_id", "partition"]).to_pylist()
     partitions = {
         paper_id: row["partition"]
@@ -55,7 +54,12 @@ def read_scope(splits, bibtex):
     for paper_id, partition in partitions.items():
         if not isinstance(partition, str) or partition not in PARTITIONS:
             raise ValueError(f"splits: {paper_id!r} has invalid partition {partition!r}")
+    return partitions
 
+
+def read_scope(splits, bibtex):
+    """Return the authoritative partition map and expected BibTeX keys."""
+    partitions = read_partitions(splits)
     bibtex_rows = pq.read_table(
         bibtex, columns=list(ENTRY_KEY),
         filters=[("arxiv_id", "in", list(partitions))],
@@ -65,9 +69,18 @@ def read_scope(splits, bibtex):
     return partitions, entries
 
 
-def read_labels(path):
-    rows = pq.read_table(path, columns=[*ENTRY_KEY, GROUNDTRUTH]).to_pylist()
-    return _index(rows, ENTRY_KEY, "labels")
+def read_labels(path, partitions=None):
+    columns = [*ENTRY_KEY, GROUNDTRUTH]
+    if partitions is not None and "partition" in pq.read_schema(path).names:
+        columns.append("partition")
+    labels = _index(pq.read_table(path, columns=columns).to_pylist(), ENTRY_KEY, "labels")
+    if partitions is not None:
+        for (paper, key), row in labels.items():
+            if paper not in partitions:
+                raise ValueError(f"labels: {(paper, key)!r} is outside the publication split")
+            if "partition" in row and row["partition"] != partitions[paper]:
+                raise ValueError(f"labels: {(paper, key)!r} has wrong partition {row['partition']!r}")
+    return labels
 
 
 def _validate_table(table, partitions, entries, references, labels=None):
@@ -108,13 +121,13 @@ def validate_predictions(predictions, splits, bibtex, references, labels=None):
     partitions, entries = read_scope(splits, bibtex)
     return _validate_table(
         pq.read_table(predictions), partitions, entries, references,
-        read_labels(labels) if labels is not None else None,
+        read_labels(labels, partitions) if labels is not None else None,
     )
 
 
 def build_predictions(output, splits, bibtex, references, labels, rankings, *, model_output=False):
     partitions, entries = read_scope(splits, bibtex)
-    labelled = read_labels(labels)
+    labelled = read_labels(labels, partitions)
     if model_output:
         raw = pq.read_table(rankings)
         _require_keys(set(raw.column_names), set(PREDICTIONS_SCHEMA.names), "model output columns")

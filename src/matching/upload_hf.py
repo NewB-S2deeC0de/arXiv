@@ -2,19 +2,26 @@
 
 import argparse
 import json
+import re
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+import yaml
 
 from crawler.export import PAPER_SCHEMA, REFERENCE_SCHEMA
+from crawler.storage import digest
 from parser.contract import BIBTEX_SCHEMA, ELEMENTS_SCHEMA, HIERARCHY_SCHEMA
 
 from .validate_predictions import PREDICTIONS_SCHEMA, validate_predictions
 
 
 DEFAULT_CARD = Path(__file__).resolve().parents[2] / "docs" / "huggingface" / "README.md"
+PACKAGE_MANIFEST = "package_manifest.json"
+ARXIV_ID = re.compile(r"(?:[0-9]{2}(?:0[1-9]|1[0-2])\.[0-9]{4,5}|[a-zA-Z][\w.-]*/[0-9]{7})")
 PUBLISHED_PAPER_SCHEMA = pa.schema([
     field for field in PAPER_SCHEMA if field.name not in {"venue_source", "discovery_status"}
 ])
@@ -60,23 +67,57 @@ def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels
         **{name: m2_output / f"{name}.parquet" for name in ("elements", "hierarchy", "bibtex")},
         "predictions": predictions,
     }
-    validate_predictions(predictions, splits, sources["bibtex"], sources["references"], labels)
+    if not pq.read_schema(predictions).equals(PREDICTIONS_SCHEMA):
+        raise ValueError("predictions: expected the final M3 schema")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as work:
         staged = Path(work) / "dataset"
+        source_counts = {}
         for name, schema in SCHEMAS.items():
+            source_counts[name] = pq.ParquetFile(sources[name]).metadata.num_rows
             _write_shards(sources[name], staged / "data" / name, schema, shard_rows)
         (staged / "README.md").write_bytes(card.read_bytes())
-        _check_package(staged)
+        shards = _check_package(staged)
+        counts = {
+            name: sum(pq.ParquetFile(path).metadata.num_rows for path in paths)
+            for name, paths in shards.items()
+        }
+        if source_counts != counts:
+            raise ValueError(f"Sharding changed row counts: expected {source_counts}, got {counts}")
+        _check_relations(shards, Path(work) / "integrity.sqlite")
+        data = staged / "data"
+        validate_predictions(data / "predictions", splits, data / "bibtex", data / "references", labels)
+        manifest = {"row_counts": counts, "checksums": _package_checksums(staged, shards)}
+        (staged / PACKAGE_MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         staged.rename(destination)
 
 
-def _check_package(directory):
-    if not (directory / "README.md").is_file():
+def _check_card(path):
+    if not path.is_file():
         raise ValueError("Dataset Card README.md is missing")
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    try:
+        if not lines or lines[0] != "---":
+            raise ValueError("missing YAML front matter")
+        metadata = yaml.safe_load("\n".join(lines[1:lines.index("---", 1)]))
+        configs = metadata["configs"]
+        names = [config["config_name"] for config in configs]
+        if len(names) != len(SCHEMAS) or set(names) != SCHEMAS.keys():
+            raise ValueError("expected one config per table")
+        for config in configs:
+            expected = [{"split": "train", "path": f"data/{config['config_name']}/*.parquet"}]
+            if config["data_files"] != expected:
+                raise ValueError(f"wrong data_files for {config['config_name']}")
+    except (ValueError, TypeError, KeyError, yaml.YAMLError) as error:
+        raise ValueError(f"Invalid Dataset Card: {error}") from error
+
+
+def _check_package(directory):
+    _check_card(directory / "README.md")
     data = directory / "data"
     if not data.is_dir() or {path.name for path in data.iterdir()} != SCHEMAS.keys():
         raise ValueError(f"Expected exactly these tables under data/: {', '.join(SCHEMAS)}")
+    tables = {}
     for name, schema in SCHEMAS.items():
         shards = sorted((data / name).glob("*.parquet"))
         if not shards:
@@ -84,22 +125,75 @@ def _check_package(directory):
         for shard in shards:
             if not pq.read_schema(shard).equals(schema):
                 raise ValueError(f"Unexpected schema in {shard}")
+        tables[name] = shards
+    return tables
+
+
+def _check_relations(shards, index):
+    # A disk-backed index keeps large element and hierarchy tables out of RAM.
+    columns = {
+        "papers": ["arxiv_id"],
+        "references": ["arxiv_id", "ref_arxiv_id"],
+        "elements": ["arxiv_id", "element_id"],
+        "hierarchy": ["arxiv_id", "version", "element_id", "parent_id"],
+        "bibtex": ["arxiv_id", "citation_key"],
+    }
+    with closing(sqlite3.connect(index)) as db:
+        db.create_function("valid_arxiv", 1, lambda value: int(bool(ARXIV_ID.fullmatch(value or ""))))
+        db.executescript("""
+            PRAGMA foreign_keys = ON;
+            CREATE TABLE papers (arxiv_id TEXT PRIMARY KEY NOT NULL CHECK (valid_arxiv(arxiv_id)));
+            CREATE TABLE "references" (arxiv_id TEXT NOT NULL REFERENCES papers,
+                ref_arxiv_id TEXT NOT NULL CHECK (trim(ref_arxiv_id) <> ''),
+                PRIMARY KEY (arxiv_id, ref_arxiv_id));
+            CREATE TABLE elements (arxiv_id TEXT NOT NULL REFERENCES papers,
+                element_id TEXT NOT NULL UNIQUE CHECK (trim(element_id) <> ''),
+                PRIMARY KEY (arxiv_id, element_id));
+            CREATE TABLE hierarchy (arxiv_id TEXT NOT NULL, version INTEGER NOT NULL CHECK (version > 0),
+                element_id TEXT NOT NULL, parent_id TEXT NOT NULL CHECK (element_id <> parent_id),
+                PRIMARY KEY (arxiv_id, version, element_id, parent_id),
+                FOREIGN KEY (arxiv_id, element_id) REFERENCES elements,
+                FOREIGN KEY (arxiv_id, parent_id) REFERENCES elements);
+            CREATE TABLE bibtex (arxiv_id TEXT NOT NULL REFERENCES papers,
+                citation_key TEXT NOT NULL CHECK (trim(citation_key) <> ''),
+                PRIMARY KEY (arxiv_id, citation_key));
+        """)
+        for name, keys in columns.items():
+            placeholders = ", ".join("?" for _ in keys)
+            for path in shards[name]:
+                try:
+                    for batch in pq.ParquetFile(path).iter_batches():
+                        rows = batch.select(keys).to_pylist()
+                        db.executemany(
+                            f'INSERT INTO "{name}" VALUES ({placeholders})',
+                            (tuple(row[key] for key in keys) for row in rows),
+                        )
+                except sqlite3.IntegrityError as error:
+                    raise ValueError(f"{name}: integrity violation in {path.name}: {error}") from error
+
+
+def _package_checksums(directory, shards):
+    paths = [directory / "README.md", *(path for paths in shards.values() for path in paths)]
+    return {path.relative_to(directory).as_posix(): digest(path) for path in paths}
 
 
 def upload_dataset(directory, repo_id):
     from huggingface_hub import HfApi
 
-    _check_package(directory)
+    shards = _check_package(directory)
+    manifest_path = directory / PACKAGE_MANIFEST
+    if not manifest_path.is_file():
+        raise ValueError(f"{PACKAGE_MANIFEST} is missing. Stage the dataset before uploading.")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    checksums = _package_checksums(directory, shards)
+    if not isinstance(manifest, dict) or manifest.get("checksums") != checksums:
+        raise ValueError("Staged package files differ from the validated manifest")
     api = HfApi()
     url = api.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
     info = api.repo_info(url.repo_id, repo_type="dataset")
     if info.private:
         raise ValueError(f"{url.repo_id} already exists as a private dataset")
-    expected = {
-        path.relative_to(directory).as_posix()
-        for name in SCHEMAS
-        for path in (directory / "data" / name).glob("*.parquet")
-    }
+    expected = checksums.keys() - {"README.md"}
     remote_shards = {
         path for path in api.list_repo_files(url.repo_id, repo_type="dataset")
         if path.startswith("data/") and path.endswith(".parquet")

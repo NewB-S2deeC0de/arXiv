@@ -27,6 +27,7 @@ from .features import (
     extract_features,
     text_of,
 )
+from .validate_predictions import read_partitions
 
 PARTITIONS = ('train', 'valid', 'test')
 CANDIDATE_COLUMNS = tuple(f'cand_{index}' for index in range(1, 6))
@@ -135,6 +136,10 @@ def load_groundtruth(path: str | Path) -> pd.DataFrame:
         raise ValueError(f'invalid groundtruth partitions: {", ".join(invalid)}')
     if frame['arxiv_id'].eq('').any() or frame['citation_key'].eq('').any():
         raise ValueError('groundtruth arxiv_id and citation_key must be non-empty')
+    duplicates = frame.duplicated(subset=['arxiv_id', 'citation_key'], keep=False)
+    if duplicates.any():
+        row = frame.loc[duplicates].iloc[0]
+        raise ValueError(f'groundtruth: duplicate key {(row.arxiv_id, row.citation_key)!r}')
     return frame
 
 
@@ -199,10 +204,14 @@ def build_feature_frame(
     bibtex: pd.DataFrame,
     references: pd.DataFrame,
     elements: pd.DataFrame,
+    *,
+    train_publications: set[str],
 ) -> tuple[pd.DataFrame, TfidfTitleIndex, CitationIndex]:
     """Compute the six E2 features for every candidate pair."""
 
-    titles = TfidfTitleIndex().fit(collect_titles(bibtex, references))
+    train_bibtex = bibtex.loc[bibtex['arxiv_id'].map(text_of).isin(train_publications)]
+    train_references = references.loc[references['arxiv_id'].map(text_of).isin(train_publications)]
+    titles = TfidfTitleIndex().fit(collect_titles(train_bibtex, train_references))
     citations = CitationIndex.from_elements(elements)
     rows = []
     for arxiv_id, citation_key, ref_id in pairs:
@@ -393,6 +402,7 @@ def run(
     elements_path: str | Path,
     groundtruth_path: str | Path,
     output_dir: str | Path,
+    splits_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run the full train-and-rank pipeline and return a JSON-safe summary."""
 
@@ -401,16 +411,36 @@ def run(
     elements = _read_parquet(elements_path) if Path(elements_path).exists() else pd.DataFrame()
     groundtruth = load_groundtruth(groundtruth_path)
     partitions = partition_by_publication(groundtruth)
+    if splits_path is not None:
+        expected = read_partitions(splits_path)
+        mismatches = sorted(
+            paper for paper in partitions.keys() | expected.keys()
+            if partitions.get(paper) != expected.get(paper)
+        )
+        if mismatches:
+            paper = mismatches[0]
+            raise ValueError(
+                f'groundtruth and publication split disagree for {paper!r}: '
+                f'{partitions.get(paper)!r} vs {expected.get(paper)!r}'
+            )
 
     pairs, bib_index, ref_index = build_candidate_pairs(
         bibtex, references, set(partitions)
     )
-    features, _, _ = build_feature_frame(
-        pairs, bib_index, ref_index, bibtex, references, elements
-    )
+    for row in groundtruth.itertuples(index=False):
+        key = (row.arxiv_id, row.citation_key)
+        if key not in bib_index:
+            raise ValueError(f'groundtruth: {key!r} is absent from BibTeX')
+        target = _string_or_none(row.groundtruth_arxiv_id)
+        if target is not None and (row.arxiv_id, target) not in ref_index:
+            raise ValueError(f'groundtruth: {key!r} target {target!r} is outside its reference pool')
     train_mask, labels = training_labels(pairs, groundtruth)
     if not train_mask.any():
         raise ValueError('groundtruth produced no training pairs')
+    features, _, _ = build_feature_frame(
+        pairs, bib_index, ref_index, bibtex, references, elements,
+        train_publications={paper for paper, partition in partitions.items() if partition == 'train'},
+    )
     model = train_model(features.loc[train_mask].reset_index(drop=True), labels[train_mask])
 
     probabilities = model.predict_proba(features[list(FEATURE_NAMES)])[:, 1]
@@ -443,6 +473,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument('--elements', default='runtime/parsed/elements.parquet')
     parser.add_argument('--groundtruth', default='runtime/matching/groundtruth.parquet')
+    parser.add_argument('--splits', type=Path, help='Cross-check the E1 publication split before training')
     parser.add_argument('--output-dir', default='runtime/matching')
     parser.add_argument('--quiet', action='store_true')
     return parser
@@ -457,6 +488,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elements_path=Path(args.elements),
         groundtruth_path=Path(args.groundtruth),
         output_dir=Path(args.output_dir),
+        splits_path=args.splits,
     )
     if not args.quiet:
         print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)

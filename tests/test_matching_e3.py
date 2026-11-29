@@ -5,7 +5,7 @@ import yaml
 
 from crawler.export import PAPER_SCHEMA, REFERENCE_SCHEMA
 from matching.metrics import evaluate_predictions, reciprocal_rank_at_5
-from matching.upload_hf import DEFAULT_CARD, SCHEMAS, stage_dataset
+from matching.upload_hf import DEFAULT_CARD, SCHEMAS, stage_dataset, upload_dataset
 from matching.validate_predictions import (
     CANDIDATE_COLUMNS,
     PREDICTIONS_SCHEMA,
@@ -89,7 +89,7 @@ def test_reciprocal_rank(target, candidates, score):
 def test_build_evaluate_and_stage(inputs, tmp_path):
     assert build(inputs) == 4
     assert pq.read_schema(inputs["output"]).equals(PREDICTIONS_SCHEMA)
-    assert evaluate_predictions(inputs["output"], inputs["labels"]) == {
+    assert evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"]) == {
         "valid": {"n_queries": 1, "mrr_at_5": 1.0},
         "test": {"n_queries": 2, "mrr_at_5": 0.25},
     }
@@ -142,6 +142,117 @@ def test_model_output_excludes_unlabelled_entries_from_mrr(inputs, tmp_path):
         "output", "splits", "bibtex", "references", "labels",
     )), raw, model_output=True) == 4
     assert pq.read_schema(inputs["output"]).equals(PREDICTIONS_SCHEMA)
-    assert evaluate_predictions(inputs["output"], inputs["labels"])["test"] == {
+    assert evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])["test"] == {
         "n_queries": 1, "mrr_at_5": 0.5,
     }
+
+
+def test_evaluation_rejects_wrong_split(inputs):
+    build(inputs)
+    rows = pq.read_table(inputs["output"]).to_pylist()
+    rows[1]["partition"] = "test"
+    write_rows(inputs["output"], rows, PREDICTIONS_SCHEMA)
+    with pytest.raises(ValueError, match="wrong partition"):
+        evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])
+
+
+@pytest.mark.parametrize("table, error", [
+    ("hierarchy", "hierarchy: integrity violation"),
+    ("cross_publication", "hierarchy: integrity violation"),
+    ("references", "references: integrity violation"),
+    ("bibtex", "bibtex: integrity violation"),
+    ("card", "Invalid Dataset Card"),
+])
+def test_invalid_package_is_not_staged(inputs, tmp_path, table, error):
+    build(inputs)
+    card = DEFAULT_CARD
+    if table in {"hierarchy", "cross_publication"}:
+        parent_id = "absent"
+        if table == "cross_publication":
+            path = inputs["m2"] / "elements.parquet"
+            elements = pq.read_table(path).to_pylist()
+            parent_id = "other_root"
+            elements.append({"arxiv_id": "2410.00002", "element_id": parent_id, "kind": "document"})
+            write_rows(path, elements, ELEMENTS_SCHEMA)
+        write_rows(inputs["m2"] / "hierarchy.parquet", [
+            {"arxiv_id": "2410.00001", "version": 1, "element_id": "id", "parent_id": parent_id},
+        ], HIERARCHY_SCHEMA)
+    elif table == "references":
+        rows = pq.read_table(inputs["references"]).to_pylist()
+        write_rows(inputs["references"], rows + rows[:1], REFERENCE_SCHEMA)
+    elif table == "bibtex":
+        rows = pq.read_table(inputs["bibtex"]).to_pylist()
+        rows.append({**rows[0], "arxiv_id": "2410.00009"})
+        write_rows(inputs["bibtex"], rows, BIBTEX_SCHEMA)
+    else:
+        card = tmp_path / "README.md"
+        card.write_text(DEFAULT_CARD.read_text().replace("data/papers/", "data/paper/"))
+    destination = tmp_path / "dataset"
+    with pytest.raises(ValueError, match=error):
+        stage_dataset(destination, *(inputs[key] for key in (
+            "m1", "m2", "output", "splits", "labels",
+        )), card)
+    assert not destination.exists()
+
+
+def test_upload_rejects_missing_shard_before_contacting_hub(inputs, tmp_path):
+    build(inputs)
+    destination = tmp_path / "dataset"
+    stage_dataset(destination, *(inputs[key] for key in (
+        "m1", "m2", "output", "splits", "labels",
+    )), DEFAULT_CARD, shard_rows=2)
+    (destination / "data" / "papers" / "part-00001.parquet").unlink()
+    with pytest.raises(ValueError, match="validated manifest"):
+        upload_dataset(destination, "owner/dataset")
+
+
+def test_real_model_output_round_trip(inputs, tmp_path):
+    from matching.model import run
+
+    partitions = {row["arxiv_id"]: row["partition"] for row in pq.read_table(inputs["splits"]).to_pylist()}
+    labels = pq.read_table(inputs["labels"]).to_pylist()
+    for row in labels:
+        row["partition"] = partitions[row["arxiv_id"]]
+    write_rows(inputs["labels"], labels)
+
+    entries = pq.read_table(inputs["bibtex"]).to_pylist()
+    entries.append({**entries[-1], "citation_key": "unlabelled"})
+    write_rows(inputs["bibtex"], entries, BIBTEX_SCHEMA)
+    references = pq.read_table(inputs["references"]).to_pylist()
+    references.append({**references[0], "ref_arxiv_id": "1706.00005"})
+    write_rows(inputs["references"], references, REFERENCE_SCHEMA)
+
+    summary = run(
+        bibtex_path=inputs["bibtex"], references_path=inputs["references"],
+        elements_path=inputs["m2"] / "elements.parquet", groundtruth_path=inputs["labels"],
+        splits_path=inputs["splits"],
+        output_dir=tmp_path / "model",
+    )
+    assert summary["training_pairs"] == 2
+    assert summary["positive_training_pairs"] == 1
+    assert build_predictions(*(inputs[key] for key in (
+        "output", "splits", "bibtex", "references", "labels",
+    )), summary["outputs"]["predictions_raw"], model_output=True) == 5
+
+    report = evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])
+    rows = pq.read_table(inputs["output"]).to_pylist()
+    test_match = next(row for row in rows if row["partition"] == "test" and row["citation_key"] == "shared")
+    rank = [test_match[col] for col in CANDIDATE_COLUMNS].index(test_match["groundtruth_arxiv_id"]) + 1
+    assert report == {
+        "valid": {"n_queries": 1, "mrr_at_5": 1.0},
+        "test": {"n_queries": 2, "mrr_at_5": 1 / (2 * rank)},
+    }
+
+    destination = tmp_path / "dataset"
+    stage_dataset(destination, *(inputs[key] for key in (
+        "m1", "m2", "output", "splits", "labels",
+    )), DEFAULT_CARD, shard_rows=2)
+    source_dirs = {
+        "papers": inputs["m1"], "references": inputs["m1"], "elements": inputs["m2"],
+        "hierarchy": inputs["m2"], "bibtex": inputs["m2"], "predictions": tmp_path,
+    }
+    for name, schema in SCHEMAS.items():
+        expected = pq.read_table(source_dirs[name] / f"{name}.parquet", columns=schema.names)
+        actual = pq.read_table(destination / "data" / name)
+        assert actual.schema.equals(schema)
+        assert actual.to_pylist() == expected.to_pylist()
