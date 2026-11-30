@@ -1,3 +1,5 @@
+import numpy as np
+
 from matching.features import (
     FEATURE_NAMES,
     CitationIndex,
@@ -32,6 +34,14 @@ def test_tfidf_is_symmetric_and_zero_when_title_missing():
     )
     assert titles.similarity('', 'neural net') == 0.0
     assert 0.0 < titles.similarity('neural networks', 'networks neural') <= 1.0
+
+
+def test_publication_title_matrix_matches_pairwise_cosine():
+    index = TfidfTitleIndex().fit(['neural networks', 'neural net', 'graph models'])
+    left = ['Neural networks', None, 'graph models']
+    right = ['neural net', 'graph models', '']
+    expected = [[index.similarity(a, b) for b in right] for a in left]
+    np.testing.assert_allclose(index.similarities(left, right), expected)
 
 
 def test_author_surname_jaccard_uses_last_or_first_name():

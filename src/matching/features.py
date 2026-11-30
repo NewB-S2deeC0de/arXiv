@@ -180,6 +180,15 @@ class TfidfTitleIndex:
         score = cosine_similarity(self._vector(left), self._vector(right))
         return float(score[0, 0])
 
+    def similarities(self, left: Sequence[Any], right: Sequence[Any]) -> np.ndarray:
+        """Compute the title cosine matrix for one publication's candidate pool."""
+        if self.vectorizer is None:
+            raise RuntimeError('TfidfTitleIndex.fit() must be called first')
+        return cosine_similarity(
+            self.vectorizer.transform([clean_title(title) for title in left]),
+            self.vectorizer.transform([clean_title(title) for title in right]),
+        )
+
 
 @dataclass
 class CitationIndex:
@@ -265,6 +274,7 @@ def extract_features(
     *,
     titles: TfidfTitleIndex,
     citations: CitationIndex,
+    title_similarity: float | None = None,
 ) -> dict[str, float]:
     """Compute the six E2 features for one ``(bibtex, reference)`` pair."""
 
@@ -279,7 +289,9 @@ def extract_features(
 
     return {
         'feat_title_token_sort': float(fuzz.token_sort_ratio(bib_title, ref_title) / 100.0),
-        'feat_title_char_tfidf': titles.similarity(bib_title, ref_title),
+        'feat_title_char_tfidf': (
+            titles.similarity(bib_title, ref_title) if title_similarity is None else title_similarity
+        ),
         'feat_author_jaccard': float(jaccard(surnames_bib, surnames_ref)),
         'feat_year_diff': year_diff(year_bib, year_ref),
         'feat_doi_match': doi_match(doi_bib, doi_ref),

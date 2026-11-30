@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 import hashlib
+from itertools import groupby
 import json
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -23,6 +24,9 @@ from .features import (
     FEATURE_NAMES,
     CitationIndex,
     TfidfTitleIndex,
+    _SENTENCE_KINDS,
+    _first_text,
+    _reference_title,
     collect_titles,
     extract_features,
     text_of,
@@ -213,23 +217,33 @@ def build_feature_frame(
     train_references = references.loc[references['arxiv_id'].map(text_of).isin(train_publications)]
     titles = TfidfTitleIndex().fit(collect_titles(train_bibtex, train_references))
     citations = CitationIndex.from_elements(elements)
-    rows = []
-    for arxiv_id, citation_key, ref_id in pairs:
-        features = extract_features(
-            bib_index[(arxiv_id, citation_key)],
-            ref_index[(arxiv_id, ref_id)],
-            titles=titles,
-            citations=citations,
+    identifiers = np.empty((len(pairs), len(_PAIR_COLUMNS)), dtype=object)
+    values = np.empty((len(pairs), len(FEATURE_NAMES)), dtype=np.float64)
+    offset = 0
+    for arxiv_id, group in groupby(pairs, key=lambda pair: pair[0]):
+        rows = list(group)
+        bib_keys = dict.fromkeys(key for _, key, _ in rows)
+        ref_ids = dict.fromkeys(ref_id for _, _, ref_id in rows)
+        bib_positions = {key: index for index, key in enumerate(bib_keys)}
+        ref_positions = {ref_id: index for index, ref_id in enumerate(ref_ids)}
+        cosine = titles.similarities(
+            [_first_text(bib_index[(arxiv_id, key)], ('title',)) for key in bib_positions],
+            [_reference_title(ref_index[(arxiv_id, ref_id)]) for ref_id in ref_positions],
         )
-        rows.append(
-            {
-                'arxiv_id': arxiv_id,
-                'citation_key': citation_key,
-                'ref_arxiv_id': ref_id,
-                **features,
-            }
-        )
-    frame = pd.DataFrame(rows, columns=[*_PAIR_COLUMNS, *FEATURE_NAMES])
+        for index, pair in enumerate(rows, start=offset):
+            _, key, ref_id = pair
+            features = extract_features(
+                bib_index[(arxiv_id, key)], ref_index[(arxiv_id, ref_id)],
+                titles=titles, citations=citations,
+                title_similarity=float(cosine[bib_positions[key], ref_positions[ref_id]]),
+            )
+            identifiers[index] = pair
+            values[index] = tuple(features.values())
+        offset += len(rows)
+    frame = pd.DataFrame({
+        **{name: identifiers[:, idx] for idx, name in enumerate(_PAIR_COLUMNS)},
+        **{name: values[:, idx] for idx, name in enumerate(FEATURE_NAMES)},
+    }, copy=False)
     return frame, titles, citations
 
 
@@ -408,7 +422,6 @@ def run(
 
     bibtex = _read_parquet(bibtex_path)
     references = _read_parquet(references_path)
-    elements = _read_parquet(elements_path) if Path(elements_path).exists() else pd.DataFrame()
     groundtruth = load_groundtruth(groundtruth_path)
     partitions = partition_by_publication(groundtruth)
     if splits_path is not None:
@@ -437,21 +450,29 @@ def run(
     train_mask, labels = training_labels(pairs, groundtruth)
     if not train_mask.any():
         raise ValueError('groundtruth produced no training pairs')
-    features, _, _ = build_feature_frame(
+    elements = pd.DataFrame()
+    if Path(elements_path).exists():
+        elements = pq.read_table(
+            elements_path,
+            columns=['arxiv_id', 'kind', 'content'],
+            filters=[('arxiv_id', 'in', list(partitions)), ('kind', 'in', sorted(_SENTENCE_KINDS))],
+        ).to_pandas()
+    features, titles, citations = build_feature_frame(
         pairs, bib_index, ref_index, bibtex, references, elements,
         train_publications={paper for paper, partition in partitions.items() if partition == 'train'},
     )
+    pair_count = len(pairs)
+    del pairs, titles, citations, elements, bibtex, references, ref_index
     model = train_model(features.loc[train_mask].reset_index(drop=True), labels[train_mask])
 
     probabilities = model.predict_proba(features[list(FEATURE_NAMES)])[:, 1]
-    scored = features.copy()
-    scored['score'] = probabilities
     predictions = rank_predictions(features, probabilities, bib_index, groundtruth, partitions)
+    features['score'] = probabilities
     importances = feature_importance_frame(model)
-    outputs = write_outputs(output_dir, model, importances, predictions, scored)
+    outputs = write_outputs(output_dir, model, importances, predictions, features)
 
     return {
-        'pairs_total': len(pairs),
+        'pairs_total': pair_count,
         'training_pairs': int(train_mask.sum()),
         'positive_training_pairs': int(labels[train_mask].sum()),
         'predictions': len(predictions),
