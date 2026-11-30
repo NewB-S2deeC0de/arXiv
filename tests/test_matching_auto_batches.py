@@ -71,3 +71,22 @@ def test_explicit_exclusion_and_corrupt_completed_output(tmp_path):
     path.write_bytes(b'corrupted')
     with pytest.raises(ValueError,match='checksum mismatch'):
         run_batched_auto(b,r,out,batch_publications=1,excluded_publications=['p1'],resume=True,log=lambda _:None)
+def test_batch_snapshot_matches_direct_canonical_pool_with_duplicate_and_null_references(tmp_path):
+    b,r=inputs(tmp_path)
+    refs=pq.read_table(r)
+    null=pa.Table.from_pylist([dict(arxiv_id='p1',ref_arxiv_id=None,ref_title='ignored',ref_authors=[])],schema=refs.schema)
+    pq.write_table(pa.concat_tables([refs,refs,null]),r)
+    bib=pq.read_table(b);pq.write_table(pa.concat_tables([bib,bib]),b)
+    direct=write_auto_labels(build_candidate_pool(b,r),tmp_path/'direct')
+    batch=run_batched_auto(b,r,tmp_path/'batched',batch_publications=2,workers=1,log=lambda _:None)
+    assert direct['candidate_pool_sha256']==batch['candidate_pool_sha256']
+    assert direct['counts']==batch['counts']
+
+
+def test_conflicting_batch_input_fails_before_spawning_any_batch(tmp_path):
+    b,r=inputs(tmp_path);refs=pq.read_table(r);extra=refs.slice(0,1).to_pylist()[0];extra['ref_title']='conflicting'
+    pq.write_table(pa.concat_tables([refs,pa.Table.from_pylist([extra],schema=refs.schema)]),r)
+    output=tmp_path/'batched'
+    with pytest.raises(ValueError,match='Conflicting rows'):
+        run_batched_auto(b,r,output,batch_publications=1,workers=2,log=lambda _:None)
+    assert not (output/'_batches').exists()

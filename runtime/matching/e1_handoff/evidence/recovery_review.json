@@ -1,0 +1,249 @@
+{
+  "status": "evidence_recovered_pending_user_confirmation",
+  "publication": "2411.03601",
+  "canonical_keys_recovered": 5,
+  "source_member": "kien",
+  "original_manual_filename": "bui_tan_kien.parquet",
+  "original_manual_sha256": "5d82e0bf0af983931ed749605d88a40b3bedd9ea16cbd886a1c4df34599feb4c",
+  "original_labels_unchanged": true,
+  "frozen_auto_verified_publications": 9175,
+  "cause": "B2 emitted title_style_deferred for unquoted bibliography style; raw author/title/year remain in source.",
+  "candidate_references": [
+    {
+      "arxiv_id": "2411.03601",
+      "ref_arxiv_id": "1804.00511",
+      "ref_title": "Elementary, Finite and Linear vN-Regular Cellular Automata",
+      "ref_authors": [
+        "Alonso Castillo-Ramirez",
+        "M. Gadouleau"
+      ],
+      "ref_submission_date": "2018-03-22",
+      "ref_s2_id": "d651a8d1a9d5e2b62489e2dbd718279c9e93e7b7"
+    },
+    {
+      "arxiv_id": "2411.03601",
+      "ref_arxiv_id": "2401.09593",
+      "ref_title": "Idempotent cellular automata and their natural order",
+      "ref_authors": [
+        "Alonso Castillo-Ramirez",
+        "Maria G. Magaña-Chavez",
+        "Eduardo Veliz-Quintero"
+      ],
+      "ref_submission_date": "2024-01-17",
+      "ref_s2_id": "0054837a88822dac06fabab879d2a92c8ddb7a66"
+    },
+    {
+      "arxiv_id": "2411.03601",
+      "ref_arxiv_id": "2409.09024",
+      "ref_title": "Shifts of finite type obtained by forbidding a single pattern",
+      "ref_authors": [
+        "Nishant Chandgotia",
+        "B. Marcus",
+        "Jacob Richey",
+        "Chengyu Wu"
+      ],
+      "ref_submission_date": "2024-09-13",
+      "ref_s2_id": "ff2407f614a8ede77fafb9d9b98107f2303f08d3"
+    }
+  ],
+  "recovered_entries": [
+    {
+      "arxiv_id": "2411.03601",
+      "citation_key": "ref_185e4098175895b9da07825f0fe9440588e6d356e6799a042373df459cab45df",
+      "version": 1,
+      "original_citation_key": "Lind",
+      "raw_bibitem": "\\bibitem{Lind} Lind, D.: Entropies of automorphisms of a topological Markov shift. Proceedings of the American Mathematical Society \\textbf{99.3} (1987) 589-595.\n\n\n\n\n",
+      "recovered_metadata": {
+        "title": "Entropies of automorphisms of a topological Markov shift",
+        "authors": [
+          "D. Lind"
+        ],
+        "year": 1987
+      },
+      "source_url": "https://arxiv.org/src/2411.03601v1",
+      "readable_source_url": "https://arxiv.org/html/2411.03601v1",
+      "source_spans": [
+        {
+          "path": "One_dim_CA_generated_by_one_pattern_-_ver_3.tex",
+          "start": 43893,
+          "end": 44059
+        }
+      ],
+      "canonical_key_reproduced_exactly": true,
+      "parser_diagnostics": [
+        "title_style_deferred"
+      ],
+      "original_label": {
+        "arxiv_id": "2411.03601",
+        "citation_key": "ref_185e4098175895b9da07825f0fe9440588e6d356e6799a042373df459cab45df",
+        "groundtruth_arxiv_id": null,
+        "label_status": "no_match",
+        "reviewer": "Bùi Tấn Kiên",
+        "updated_at": "2026-11-29T03:48:55.038666+00:00"
+      },
+      "proposed_label": "no_match",
+      "evidence_reason": "Recovered bibliography work differs from every one of the three candidate references; original missing metadata alone was not used as negative evidence.",
+      "human_confirmation_pending": true
+    },
+    {
+      "arxiv_id": "2411.03601",
+      "citation_key": "ref_2091ac4dd18111180e3f82cf512de6c0ad2ca8ecc0240575fdb0b40f4e9a920f",
+      "version": 3,
+      "original_citation_key": "Maas",
+      "raw_bibitem": "\\bibitem{Maas} Blanchard, F., Maass, A.: Dynamical behaviour of Coven's aperiodic cellular automata. Theoretical Computer Science \\textbf{163.1-2} (1996) 291-302.\n\n",
+      "recovered_metadata": {
+        "title": "Dynamical behaviour of Coven's aperiodic cellular automata",
+        "authors": [
+          "F. Blanchard",
+          "A. Maass"
+        ],
+        "year": 1996
+      },
+      "source_url": "https://arxiv.org/src/2411.03601v3",
+      "readable_source_url": "https://arxiv.org/html/2411.03601v3",
+      "source_spans": [
+        {
+          "path": "One_dim_CA_generated_by_one_pattern_-_ver_3.tex",
+          "start": 43711,
+          "end": 43875
+        }
+      ],
+      "canonical_key_reproduced_exactly": true,
+      "parser_diagnostics": [
+        "title_style_deferred"
+      ],
+      "original_label": {
+        "arxiv_id": "2411.03601",
+        "citation_key": "ref_2091ac4dd18111180e3f82cf512de6c0ad2ca8ecc0240575fdb0b40f4e9a920f",
+        "groundtruth_arxiv_id": null,
+        "label_status": "no_match",
+        "reviewer": "Bùi Tấn Kiên",
+        "updated_at": "2026-11-29T03:52:40.985294+00:00"
+      },
+      "proposed_label": "no_match",
+      "evidence_reason": "Recovered bibliography work differs from every one of the three candidate references; original missing metadata alone was not used as negative evidence.",
+      "human_confirmation_pending": true
+    },
+    {
+      "arxiv_id": "2411.03601",
+      "citation_key": "ref_94bde307fdd90e05aaf45b0eb031e573a4a4e7553d11ef42d1908ead1ce80158",
+      "version": 3,
+      "original_citation_key": "Coven",
+      "raw_bibitem": "\\bibitem{Coven} Coven, E. M.: Topological entropy of block maps. Proceedings of the American Mathematical Society \\textbf{78.4} (1980) 590-594.\n\n",
+      "recovered_metadata": {
+        "title": "Topological entropy of block maps",
+        "authors": [
+          "E. M. Coven"
+        ],
+        "year": 1980
+      },
+      "source_url": "https://arxiv.org/src/2411.03601v3",
+      "readable_source_url": "https://arxiv.org/html/2411.03601v3",
+      "source_spans": [
+        {
+          "path": "One_dim_CA_generated_by_one_pattern_-_ver_3.tex",
+          "start": 45369,
+          "end": 45514
+        }
+      ],
+      "canonical_key_reproduced_exactly": true,
+      "parser_diagnostics": [
+        "title_style_deferred"
+      ],
+      "original_label": {
+        "arxiv_id": "2411.03601",
+        "citation_key": "ref_94bde307fdd90e05aaf45b0eb031e573a4a4e7553d11ef42d1908ead1ce80158",
+        "groundtruth_arxiv_id": null,
+        "label_status": "no_match",
+        "reviewer": "Bùi Tấn Kiên",
+        "updated_at": "2026-11-29T03:52:48.589208+00:00"
+      },
+      "proposed_label": "no_match",
+      "evidence_reason": "Recovered bibliography work differs from every one of the three candidate references; original missing metadata alone was not used as negative evidence.",
+      "human_confirmation_pending": true
+    },
+    {
+      "arxiv_id": "2411.03601",
+      "citation_key": "ref_b2dc9b622b195a3a7c2d391b98a6d3a485ce75d7c2e74dcd0035ef3ad87e97d5",
+      "version": 2,
+      "original_citation_key": "Maas",
+      "raw_bibitem": "\\bibitem{Maas} Blanchard, F., Maass, A.: Dynamical behaviour of Coven's aperiodic cellular automata. Theoretical Computer Science \\textbf{163.1-2} (1996) 291-302.\n\n",
+      "recovered_metadata": {
+        "title": "Dynamical behaviour of Coven's aperiodic cellular automata",
+        "authors": [
+          "F. Blanchard",
+          "A. Maass"
+        ],
+        "year": 1996
+      },
+      "source_url": "https://arxiv.org/src/2411.03601v2",
+      "readable_source_url": "https://arxiv.org/html/2411.03601v2",
+      "source_spans": [
+        {
+          "path": "One_dim_CA_generated_by_one_pattern_-_ver_3.tex",
+          "start": 43074,
+          "end": 43238
+        }
+      ],
+      "canonical_key_reproduced_exactly": true,
+      "parser_diagnostics": [
+        "title_style_deferred"
+      ],
+      "original_label": {
+        "arxiv_id": "2411.03601",
+        "citation_key": "ref_b2dc9b622b195a3a7c2d391b98a6d3a485ce75d7c2e74dcd0035ef3ad87e97d5",
+        "groundtruth_arxiv_id": null,
+        "label_status": "no_match",
+        "reviewer": "Bùi Tấn Kiên",
+        "updated_at": "2026-11-29T03:52:50.533491+00:00"
+      },
+      "proposed_label": "no_match",
+      "evidence_reason": "Recovered bibliography work differs from every one of the three candidate references; original missing metadata alone was not used as negative evidence.",
+      "human_confirmation_pending": true
+    },
+    {
+      "arxiv_id": "2411.03601",
+      "citation_key": "ref_ce8502b7854b119c5fd34df9d78ca18c895c319cfe49f8d1aa9a4567ebc8427d",
+      "version": 1,
+      "original_citation_key": "Coven",
+      "raw_bibitem": "\\bibitem{Coven} Coven, E. M.: Topological entropy of block maps. Proceedings of the American Mathematical Society \\textbf{78.4} (1980) 590-594.\n\n",
+      "recovered_metadata": {
+        "title": "Topological entropy of block maps",
+        "authors": [
+          "E. M. Coven"
+        ],
+        "year": 1980
+      },
+      "source_url": "https://arxiv.org/src/2411.03601v1",
+      "readable_source_url": "https://arxiv.org/html/2411.03601v1",
+      "source_spans": [
+        {
+          "path": "One_dim_CA_generated_by_one_pattern_-_ver_3.tex",
+          "start": 42910,
+          "end": 43055
+        }
+      ],
+      "canonical_key_reproduced_exactly": true,
+      "parser_diagnostics": [
+        "title_style_deferred"
+      ],
+      "original_label": {
+        "arxiv_id": "2411.03601",
+        "citation_key": "ref_ce8502b7854b119c5fd34df9d78ca18c895c319cfe49f8d1aa9a4567ebc8427d",
+        "groundtruth_arxiv_id": null,
+        "label_status": "no_match",
+        "reviewer": "Bùi Tấn Kiên",
+        "updated_at": "2026-11-29T03:52:58.515247+00:00"
+      },
+      "proposed_label": "no_match",
+      "evidence_reason": "Recovered bibliography work differs from every one of the three candidate references; original missing metadata alone was not used as negative evidence.",
+      "human_confirmation_pending": true
+    }
+  ],
+  "source_checksums": {
+    "2411.03601v1.source": "f5e744f91ff8559c3603f620263dabb6d24da239db1adf93346079bfdd72259f",
+    "2411.03601v2.source": "19eec15d7ee152f4aa903caf34208d597a1847d04073af2049857554cd0ef452",
+    "2411.03601v3.source": "8563943c663a4c08e37edba2c792f56181a82c7ead9cbb1bb17d4b0c85421b51"
+  },
+  "no_new_human_annotations_created": true
+}

@@ -1,0 +1,7 @@
+Scope: fresh exported working-tree snapshot; no Git metadata or cache.
+Command: "D:\Data Crawl\_reviews\c-review-venv\Scripts\python.exe" -m pytest tests\test_matching_auto_batches.py tests\test_matching_auto_matcher.py tests\test_matching_candidate_pool.py tests\test_matching_dataset_plan.py tests\test_matching_features.py tests\test_matching_freeze_auto.py tests\test_matching_groundtruth.py tests\test_matching_group_groundtruth.py tests\test_matching_group_inputs.py tests\test_matching_handoff.py tests\test_matching_labeling.py tests\test_matching_labeling_notebook.py tests\test_matching_labeling_table.py tests\test_matching_model.py -q -p no:cacheprovider --basetemp "D:/Data Crawl/_reviews/pytest-e1-clean-release-20261130"
+
+........................................................................ [ 43%]
+........................................................................ [ 86%]
+.......................                                                  [100%]
+167 passed in 26.15s

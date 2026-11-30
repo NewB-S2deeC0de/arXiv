@@ -1,0 +1,52 @@
+[
+  {
+    "member": "kien",
+    "arxiv_id": "2411.03601",
+    "citation_key": "ref_185e4098175895b9da07825f0fe9440588e6d356e6799a042373df459cab45df",
+    "groundtruth_arxiv_id": null,
+    "label_status": "no_match",
+    "reviewer": "Bùi Tấn Kiên",
+    "updated_at": "2026-11-29T03:48:55.038666+00:00",
+    "reason": "no_bibliographic_evidence_in_table"
+  },
+  {
+    "member": "kien",
+    "arxiv_id": "2411.03601",
+    "citation_key": "ref_2091ac4dd18111180e3f82cf512de6c0ad2ca8ecc0240575fdb0b40f4e9a920f",
+    "groundtruth_arxiv_id": null,
+    "label_status": "no_match",
+    "reviewer": "Bùi Tấn Kiên",
+    "updated_at": "2026-11-29T03:52:40.985294+00:00",
+    "reason": "no_bibliographic_evidence_in_table"
+  },
+  {
+    "member": "kien",
+    "arxiv_id": "2411.03601",
+    "citation_key": "ref_94bde307fdd90e05aaf45b0eb031e573a4a4e7553d11ef42d1908ead1ce80158",
+    "groundtruth_arxiv_id": null,
+    "label_status": "no_match",
+    "reviewer": "Bùi Tấn Kiên",
+    "updated_at": "2026-11-29T03:52:48.589208+00:00",
+    "reason": "no_bibliographic_evidence_in_table"
+  },
+  {
+    "member": "kien",
+    "arxiv_id": "2411.03601",
+    "citation_key": "ref_b2dc9b622b195a3a7c2d391b98a6d3a485ce75d7c2e74dcd0035ef3ad87e97d5",
+    "groundtruth_arxiv_id": null,
+    "label_status": "no_match",
+    "reviewer": "Bùi Tấn Kiên",
+    "updated_at": "2026-11-29T03:52:50.533491+00:00",
+    "reason": "no_bibliographic_evidence_in_table"
+  },
+  {
+    "member": "kien",
+    "arxiv_id": "2411.03601",
+    "citation_key": "ref_ce8502b7854b119c5fd34df9d78ca18c895c319cfe49f8d1aa9a4567ebc8427d",
+    "groundtruth_arxiv_id": null,
+    "label_status": "no_match",
+    "reviewer": "Bùi Tấn Kiên",
+    "updated_at": "2026-11-29T03:52:58.515247+00:00",
+    "reason": "no_bibliographic_evidence_in_table"
+  }
+]

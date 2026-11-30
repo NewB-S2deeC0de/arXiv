@@ -1,0 +1,46 @@
+Scope: fresh snapshot plus checksum-pinned external corpus.
+Command: "D:\Data Crawl\_reviews\c-review-venv\Scripts\python.exe" -m matching.groundtruth verify-handoff --verify runtime/matching --mode strict --bibtex "D:\Data Crawl\arXiv-V3\arXiv\runtime\matching\group-20261130\frozen_auto_v001\inputs\m2\bibtex.parquet" --references "D:\Data Crawl\arXiv-V3\arXiv\runtime\matching\group-20261130\frozen_auto_v001\inputs\m1\references.parquet" --papers "D:\Data Crawl\arXiv-V3\arXiv\runtime\matching\group-20261130\frozen_auto_v001\inputs\m1\papers.parquet"
+
+{
+  "status": "passed",
+  "mode": "strict",
+  "groundtruth_rows": 596050,
+  "manual_rows": 400,
+  "publications": 9195,
+  "partition_entries": {
+    "train": 595494,
+    "test": 276,
+    "valid": 280
+  },
+  "checksummed_files": 35,
+  "release_quota_passed": true,
+  "required_auto_publications": 1998,
+  "manual_owners": {
+    "Bùi Tấn Kiên": {
+      "publications": 5,
+      "entries": 100
+    },
+    "Hiếu": {
+      "publications": 5,
+      "entries": 100
+    },
+    "NHATTAN": {
+      "publications": 5,
+      "entries": 100
+    },
+    "theanh": {
+      "publications": 5,
+      "entries": 100
+    }
+  },
+  "corpus_validation": "passed",
+  "label_audit_rows_checked": 596050,
+  "label_audit_decisions_passed": true,
+  "pinned_provenance_passed": true,
+  "retained_manual_evidence_verified": 5,
+  "real_bibtex_keys": 897170,
+  "candidate_pairs_for_selected_publications": 15033827,
+  "labeled_training_pairs": 14959848,
+  "same_publication_targets_checked": true,
+  "exact_auto_key_coverage_checked": true
+}

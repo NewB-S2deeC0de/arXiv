@@ -315,6 +315,8 @@ def validate_retained_no_match(review, exact, source_root, labels, references, h
 
     indexed = {(r['arxiv_id'], r['citation_key']): r for r in labels}
     held = {(r['arxiv_id'], r['citation_key']) for r in holds}
+    if len(held) != len(holds):
+        raise ValueError('Duplicate outstanding evidence holds')
     rows = review['recovered_entries']
     keys = [(r['arxiv_id'], r['citation_key']) for r in rows]
     if len(set(keys)) != len(keys) or set(keys) != held:
@@ -369,8 +371,35 @@ def validate_retained_no_match(review, exact, source_root, labels, references, h
     return rows
 
 
+def validate_acceptance(acceptance, verified, original_checksum, fingerprint):
+    """An explicit, scoped confirmation record; a Boolean CLI flag is insufficient."""
+    actor = acceptance.get('confirmed_by', {})
+    if not isinstance(actor, dict) or not isinstance(actor.get('name'), str) or not actor['name'].strip():
+        raise ValueError('Acceptance must identify the actual confirmer')
+    if not acceptance.get('recorded_at') or not acceptance.get('confirmation_basis'):
+        raise ValueError('Acceptance needs a recorded time and actual confirmation basis')
+    try:
+        recorded = datetime.fromisoformat(acceptance['recorded_at'])
+    except (TypeError, ValueError):
+        raise ValueError('Acceptance recorded time must be an ISO timestamp') from None
+    if recorded.tzinfo is None:
+        raise ValueError('Acceptance recorded time must include timezone')
+    if acceptance.get('decision') != 'retain_original_no_match':
+        raise ValueError('Unsupported acceptance decision')
+    expected = {(r['arxiv_id'], r['citation_key']) for r in verified}
+    actual = [(r['arxiv_id'], r['citation_key']) for r in acceptance.get('entries', [])]
+    if (len(actual) != len(set(actual)) or set(actual) != expected or
+            type(acceptance.get('entry_count')) is not int or acceptance['entry_count'] != len(expected)):
+        raise ValueError('Acceptance does not cover exactly the verified entries')
+    if (acceptance.get('original_manual_sha256') != original_checksum or
+            acceptance.get('candidate_pool_sha256') != fingerprint):
+        raise ValueError('Acceptance belongs to another manual file or corpus')
+    return acceptance
+
+
 def export_group_groundtruth(freeze, output, *, evidence_review, exact_recovery,
-                            evidence_source_root, accept_retained_no_match=False, members=4, seed=42):
+                            evidence_source_root, accept_retained_no_match=False, acceptance=None,
+                            members=4, seed=42):
     freeze, output = Path(freeze), Path(output)
     source_root = Path(evidence_source_root)
     if output.exists():
@@ -383,8 +412,8 @@ def export_group_groundtruth(freeze, output, *, evidence_review, exact_recovery,
     review = _json(Path(evidence_review))
     exact = _json(Path(exact_recovery))
     holds = _json(corpus / 'manual_evidence_checks.json')
-    if holds and not accept_retained_no_match:
-        raise ValueError('Retaining original held labels requires explicit acceptance')
+    if holds and acceptance is None:
+        raise ValueError('Retaining held labels requires a scoped acceptance record; a flag is insufficient')
     bib = pq.read_table(corpus / 'm2/bibtex.parquet')
     refs = pq.read_table(corpus / 'm1/references.parquet')
     fingerprint = streaming_pool_fingerprint(bib, refs)
@@ -442,6 +471,11 @@ def export_group_groundtruth(freeze, output, *, evidence_review, exact_recovery,
     evidence_original = next(p for p, _, _ in original_tables.values() if p.name == review['original_manual_filename'])
     if _digest(evidence_original) != review['original_manual_sha256']:
         raise ValueError('Verification belongs to another original label file')
+    if verified:
+        if acceptance is None:
+            raise ValueError('A scoped acceptance record is required; a CLI flag is not evidence')
+        acceptance = validate_acceptance(_json(Path(acceptance)), verified,
+            review['original_manual_sha256'], fingerprint)
 
     output.mkdir(parents=True)
     manual_paths = []
@@ -465,13 +499,13 @@ def export_group_groundtruth(freeze, output, *, evidence_review, exact_recovery,
     for name in review['source_checksums']:
         shutil.copy2(source_root / name, evidence / name)
     accepted = dict(schema_version=1, status='accepted_retaining_original_labels',
-        accepted_at=datetime.now(timezone.utc).isoformat(),
-        acceptance='User explicitly instructed retaining all five original labels and continuing group groundtruth export.',
+        acceptance_record=acceptance, verified_entry_count=len(verified),
+        validated_at=datetime.now(timezone.utc).isoformat(),
         verification_method='Code reproduced canonical keys, source spans and candidate snapshot; bibliographic comparison accepted by user.',
         candidate_pool_sha256=fingerprint, original_manual_sha256=review['original_manual_sha256'],
         original_reviewer_unchanged=True, no_new_human_annotations_created=True,
         verified_entries=[dict(r, human_confirmation_pending=False) for r in verified])
-    _write_json(evidence / 'bui_tan_kien_verification.json', accepted)
+    _write_json(evidence / (Path(review['original_manual_filename']).stem + '_verification.json'), accepted)
     _write_json(output / 'manual_migration_receipts.json', migrations)
     pool = build_candidate_pool(bib, refs)
     universe = pq.read_table(corpus / 'm1/papers.parquet', columns=['arxiv_id'])['arxiv_id'].to_pylist()
@@ -532,7 +566,9 @@ def _group_cli():
     parser.add_argument('--evidence-review')
     parser.add_argument('--exact-recovery')
     parser.add_argument('--evidence-source-root')
-    parser.add_argument('--accept-retained-no-match', action='store_true')
+    parser.add_argument('--accept-retained-no-match', action='store_true',
+                        help='Compatibility flag only; --acceptance is still required')
+    parser.add_argument('--acceptance', help='JSON confirmation scoped to actual entries and evidence')
     parser.add_argument('--members', type=int, default=4)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--verify')
@@ -544,7 +580,8 @@ def _group_cli():
             parser.error('Missing required input paths')
         report = export_group_groundtruth(args.freeze, args.out, evidence_review=args.evidence_review,
             exact_recovery=args.exact_recovery, evidence_source_root=args.evidence_source_root,
-            accept_retained_no_match=args.accept_retained_no_match, members=args.members, seed=args.seed)
+            accept_retained_no_match=args.accept_retained_no_match, acceptance=args.acceptance,
+            members=args.members, seed=args.seed)
     print(json.dumps({k: v for k, v in report.items() if k != 'artifact_checksums'}, ensure_ascii=False, indent=2))
 
 
@@ -553,7 +590,9 @@ def _group_cli():
 # ------------------------------------------------------------------------
 
 
-def verify_handoff(root):
+def verify_handoff(root, *, mode='strict', bibtex=None, references=None, papers=None):
+    if mode not in ('strict', 'integrity'):
+        raise ValueError('Verification mode must be strict or integrity')
     root = Path(root).resolve()
     manifest_path = root / 'e1_handoff/manifest.json'
     marker = root / 'e1_handoff/_SUCCESS'
@@ -565,6 +604,8 @@ def verify_handoff(root):
     if marker.read_text(encoding='ascii').strip() != digest(manifest_path):
         raise ValueError('E1 manifest checksum mismatch')
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    if {'members', 'groundtruth_rows', 'partition_entries', 'artifact_checksums'} - manifest.keys():
+        raise ValueError('Missing required handoff manifest fields')
     for name, expected in manifest['artifact_checksums'].items():
         path = (root / name).resolve()
         if not path.is_relative_to(root) or not path.is_file():
@@ -575,6 +616,10 @@ def verify_handoff(root):
     if not reader.schema_arrow.remove_metadata().equals(GROUNDTRUTH_SCHEMA):
         raise ValueError('Unexpected groundtruth schema')
     split = pq.read_table(root / 'e1_handoff/publication_split.parquet').to_pylist()
+    if mode == 'strict' and any(r.get('partition') not in ('train', 'valid', 'test') for r in split):
+        raise ValueError('Invalid partition enum')
+    if mode == 'strict' and any(r.get('label_pool') not in ('manual', 'auto') for r in split):
+        raise ValueError('Invalid label_pool enum')
     assignments = {row['arxiv_id']: row for row in split}
     if len(assignments) != len(split):
         raise ValueError('Duplicate publication in split')
@@ -588,6 +633,8 @@ def verify_handoff(root):
             key = pub, row['citation_key']
             if key in seen or not key[0] or not key[1]:
                 raise ValueError('Invalid or duplicate groundtruth key')
+            if row['groundtruth_arxiv_id'] is not None and not row['groundtruth_arxiv_id'].strip():
+                raise ValueError('Groundtruth target must be null or a nonempty ID')
             seen.add(key)
             if pub not in assignments or row['partition'] != assignments[pub]['partition']:
                 raise ValueError('Publication appears outside its assigned partition')
@@ -618,16 +665,295 @@ def verify_handoff(root):
             raise ValueError('Split quota differs from the agreed group size')
     if dict(partitions) != manifest['partition_entries']:
         raise ValueError('Partition entry totals differ')
-    return dict(status='passed', groundtruth_rows=len(seen),
+    result = dict(status='passed', mode=mode, groundtruth_rows=len(seen),
                 manual_rows=len(originals), publications=len(assignments),
                 partition_entries=dict(partitions), checksummed_files=len(manifest['artifact_checksums']))
+    if mode == 'strict':
+        result.update(_verify_release(root, manifest, split, counts, seen,
+                                     bibtex=bibtex, references=references, papers=papers))
+    elif any(p is not None for p in (bibtex, references, papers)):
+        raise ValueError('Corpus verification requires strict mode')
+    return result
+
+
+def _verify_release(root, manifest, split, counts, keys, *, bibtex, references, papers):
+    required = {'members', 'seed', 'publication_population', 'manual_publications', 'manual_entries',
+        'auto_publications', 'auto_entries', 'groundtruth_rows', 'partition_publications',
+        'partition_entries', 'candidate_pool_sha256', 'artifact_checksums'}
+    if required - manifest.keys():
+        raise ValueError('Missing required release manifest fields')
+    members, population = manifest['members'], manifest['publication_population']
+    if type(members) is not int or members < 1 or type(population) is not int or population < len(split):
+        raise ValueError('Invalid group size or publication population')
+    if type(manifest['seed']) is not int:
+        raise ValueError('Invalid split seed')
+    if any(r['partition'] not in ('train', 'valid', 'test') for r in split):
+        raise ValueError('Invalid partition enum')
+    if any(r['label_pool'] not in ('manual', 'auto') for r in split):
+        raise ValueError('Invalid label_pool enum')
+    manual = {r['arxiv_id'] for r in split if r['label_pool'] == 'manual'}
+    auto = {r['arxiv_id'] for r in split if r['label_pool'] == 'auto'}
+    if len(manual) < 5 * members or any(counts[p] < 20 for p in manual):
+        raise ValueError('Manual publication/20-entry quota not met')
+    manual_count = sum(counts[p] for p in manual)
+    if manual_count < 100 * members:
+        raise ValueError('Manual entry quota not met')
+    required_auto = max(2 * members, (population - len(manual) + 9) // 10)
+    if len(auto) < required_auto:
+        raise ValueError('Auto publication quota not met')
+    totals = dict(manual_publications=len(manual), manual_entries=manual_count,
+                  auto_publications=len(auto), auto_entries=sum(counts[p] for p in auto))
+    if any(manifest[k] != v for k, v in totals.items()):
+        raise ValueError('Per-pool totals differ from release manifest')
+    partition_pubs = {part: dict(Counter(r['label_pool'] for r in split if r['partition'] == part))
+                      for part in ('train', 'valid', 'test')}
+    # Zero-valued pools may be omitted by Counter, normalize the comparison.
+    for part in partition_pubs:
+        if Counter(partition_pubs[part]) != Counter(manifest['partition_publications'].get(part, {})):
+            raise ValueError('Partition publication totals differ')
+    expected_split = split_publications(manual, auto, members=members, seed=manifest['seed'])
+    if any(expected_split[r['arxiv_id']] != r['partition'] for r in split):
+        raise ValueError('Split does not reproduce the pinned seed/ID rule')
+    checksums = manifest['artifact_checksums']
+    required_files = {'groundtruth.parquet', 'e1_handoff/publication_split.parquet',
+        'e1_handoff/label_audit.parquet', 'e1_handoff/validation_report.json',
+        'e1_handoff/manual_migration_receipts.json'}
+    if required_files - checksums.keys():
+        raise ValueError('Required release files missing checksum coverage')
+    receipts = _json(root / 'e1_handoff/manual_migration_receipts.json')
+    receipt_fields = {'filename', 'original_sha256', 'original_plan_sha256', 'source_pool_sha256',
+                      'group_pool_sha256', 'labels', 'publications'}
+    if not isinstance(receipts, list) or any(receipt_fields - r.keys() for r in receipts):
+        raise ValueError('Missing required member receipt fields')
+    receipt_by_file = {r['filename']: r for r in receipts}
+    paths = sorted((root / 'e1_handoff/manual').glob('*.parquet'))
+    if len(paths) != members or len(receipts) != members or len(receipt_by_file) != members:
+        raise ValueError('Missing or duplicate member migration receipt')
+    owner_pubs, owner_entries, assigned_keys = {}, Counter(), set()
+    original_rows = []
+    owners = {r['arxiv_id']: r.get('owner') for r in split if r['label_pool'] == 'manual'}
+    for path in paths:
+        plan_path = root / 'e1_handoff/plans' / (path.stem + '.json')
+        required_files.update((path.relative_to(root).as_posix(), plan_path.relative_to(root).as_posix()))
+        if not plan_path.is_file() or path.name not in receipt_by_file:
+            raise ValueError('Missing original manual plan or receipt')
+        plan, receipt = _json(plan_path), receipt_by_file[path.name]
+        table = pq.read_table(path)
+        rows = table.to_pylist()
+        if (receipt['original_sha256'] != _digest(path) or receipt['original_plan_sha256'] != _digest(plan_path)
+                or receipt['group_pool_sha256'] != manifest['candidate_pool_sha256']):
+            raise ValueError('Original manual/plan receipt mismatch')
+        if (table.schema.metadata or {}).get(b'candidate_pool_sha256') != plan['candidate_pool_sha256'].encode('ascii'):
+            raise ValueError('Original manual snapshot differs from plan')
+        if receipt['source_pool_sha256'] != plan['candidate_pool_sha256'] or receipt['labels'] != len(rows):
+            raise ValueError('Source fingerprint or label count differs from receipt')
+        assignments = plan['manual_assignments']
+        wanted = [(a['arxiv_id'], key) for a in assignments for key in a['citation_keys']]
+        actual = [(r['arxiv_id'], r['citation_key']) for r in rows]
+        if len(set(wanted)) != len(wanted) or len(set(actual)) != len(actual) or set(wanted) != set(actual):
+            raise ValueError('Manual keys differ from original plan')
+        if assigned_keys & set(actual):
+            raise ValueError('Manual plans overlap')
+        assigned_keys.update(actual)
+        pub_counts = Counter(r['arxiv_id'] for r in rows)
+        if sorted(pub_counts) != sorted(receipt['publications']):
+            raise ValueError('Manual publication receipt differs')
+        if any(a.get('owner') != plan.get('member') for a in assignments):
+            raise ValueError('Plan owner differs from member identity')
+        for row in rows:
+            pub, owner = row['arxiv_id'], row.get('reviewer')
+            if not owner or owners.get(pub) != owner:
+                raise ValueError('Manual reviewer differs from publication owner')
+            if row['label_status'] not in ('matched', 'no_match') or ((row['label_status'] == 'matched') != (row['groundtruth_arxiv_id'] is not None)):
+                raise ValueError('Invalid original manual label status/target')
+            owner_pubs.setdefault(owner, set()).add(pub)
+            owner_entries[owner] += 1
+        original_rows.extend(rows)
+    if (len(owner_pubs) != members or any(len(pubs) < 5 for pubs in owner_pubs.values())
+            or any(n < 100 for n in owner_entries.values())):
+        raise ValueError('Per-reviewer manual quota not met')
+    if assigned_keys != {key for key in keys if key[0] in manual}:
+        raise ValueError('Original plan coverage differs from groundtruth')
+    if required_files - checksums.keys():
+        raise ValueError('Required release files missing checksum coverage')
+    result = dict(release_quota_passed=True, required_auto_publications=required_auto,
+                  manual_owners={owner: dict(publications=len(pubs), entries=owner_entries[owner])
+                                 for owner, pubs in sorted(owner_pubs.items())},
+                  corpus_validation='not_requested')
+    result.update(_verify_label_audit(root, manual, original_rows))
+    result.update(_verify_release_artifacts(root, manifest, manual, auto, counts, original_rows))
+    provided = [p is not None for p in (bibtex, references, papers)]
+    if any(provided):
+        if not all(provided):
+            raise ValueError('Deep verification needs bibtex, references and papers together')
+        result.update(_verify_corpus(root, manifest, split, keys, Path(bibtex), Path(references), Path(papers)))
+    return result
+
+
+def _verify_label_audit(root, manual, original_rows):
+    expected = {}
+    for batch in pq.ParquetFile(root / 'groundtruth.parquet').iter_batches(batch_size=32768):
+        expected.update(((r['arxiv_id'], r['citation_key']), r['groundtruth_arxiv_id']) for r in batch.to_pylist())
+    reader = pq.ParquetFile(root / 'e1_handoff/label_audit.parquet')
+    if not reader.schema_arrow.remove_metadata().equals(AUDIT_SCHEMA):
+        raise ValueError('Unexpected label audit schema')
+    original_reviewers = {(r['arxiv_id'], r['citation_key']): r['reviewer'] for r in original_rows}
+    terminal, rows = set(), 0
+    for batch in reader.iter_batches(batch_size=32768):
+        for row in batch.to_pylist():
+            rows += 1
+            key = row['arxiv_id'], row['citation_key']
+            kind, status = row['source_kind'], row['label_status']
+            if key not in expected or kind not in ('manual', 'auto', 'auto_review'):
+                raise ValueError('Invalid label audit key or source kind')
+            if (kind == 'manual') != (key[0] in manual):
+                raise ValueError('Audit source pool differs from split')
+            if kind == 'manual' and row['reviewer'] != original_reviewers[key]:
+                raise ValueError('Audit reviewer differs from original manual author')
+            if status == 'needs_review' and kind == 'auto':
+                continue
+            if status not in ('matched', 'no_match') or row['groundtruth_arxiv_id'] != expected[key]:
+                raise ValueError('Audit decision differs from final groundtruth')
+            if (status == 'matched') != (row['groundtruth_arxiv_id'] is not None):
+                raise ValueError('Audit status differs from target nullability')
+            terminal.add(key)
+    if terminal != expected.keys():
+        raise ValueError('Audit lacks a resolved decision for some groundtruth keys')
+    return dict(label_audit_rows_checked=rows, label_audit_decisions_passed=True)
+
+
+def _verify_release_artifacts(root, manifest, manual, auto, counts, original_rows):
+    names = manifest.get('release_artifacts', {})
+    required = {'corpus_manifest', 'freeze_manifest', 'auto_run_config', 'auto_run_summary',
+                'selection_ledger', 'selected_publications', 'publication_sources', 'manual_evidence_holds',
+                'matcher_implementation'}
+    if required - names.keys():
+        raise ValueError('Missing pinned release provenance artifacts')
+    paths = {}
+    for name, relative in names.items():
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root) or relative not in manifest['artifact_checksums']:
+            raise ValueError('Release artifact lacks safe checksum coverage')
+        paths[name] = path
+    corpus = _json(paths['corpus_manifest'])
+    freeze = _json(paths['freeze_manifest'])
+    run = _json(paths['auto_run_summary'])
+    config = _json(paths['auto_run_config'])
+    fingerprint = manifest['candidate_pool_sha256']
+    if any(value.get('candidate_pool_sha256') != fingerprint for value in (corpus, freeze, run)):
+        raise ValueError('Pinned release snapshots differ')
+    if config['policy'] != run['policy'] or freeze['policy'] != run['policy']:
+        raise ValueError('Pinned matcher policies differ')
+    if _digest(paths['matcher_implementation']) != config.get('matcher_implementation_sha256'):
+        raise ValueError('Original matcher source does not match the auto run receipt')
+    if (freeze['selected_publications'] != len(auto) or
+            freeze['labeled_entries'] != sum(counts[p] for p in auto)):
+        raise ValueError('Freeze totals differ from delivered auto labels')
+    selection = pq.read_table(paths['selection_ledger']).to_pylist()
+    selected = [r['arxiv_id'] for r in selection if r['selected']]
+    selected_list = _json(paths['selected_publications'])
+    if (len({r['arxiv_id'] for r in selection}) != len(selection) or len(selected) != len(auto)
+            or set(selected) != auto or len(selected_list) != len(auto) or set(selected_list) != auto):
+        raise ValueError('Frozen selection ledger differs from final auto publications')
+    for row in selection:
+        if row['selected'] and (row['arxiv_id'] in manual or row['needs_review'] or
+                row['insufficient_evidence_entries'] or row['bibtex_entries'] != counts[row['arxiv_id']]):
+            raise ValueError('Frozen selection violates release eligibility')
+    provenance = pq.read_table(paths['publication_sources']).to_pylist()
+    pubs = {r['arxiv_id'] for r in provenance}
+    if len(pubs) != len(provenance) or len(pubs) != manifest['publication_population']:
+        raise ValueError('Publication provenance does not cover the pinned corpus')
+    if not manual | auto <= pubs:
+        raise ValueError('Delivered publication outside source provenance')
+    if {r['arxiv_id'] for r in selection} != pubs:
+        raise ValueError('Selection ledger does not account for the whole corpus')
+    input_artifacts = manifest.get('input_artifacts', {})
+    for name, relative in (('bibtex', 'm2/bibtex.parquet'), ('references', 'm1/references.parquet'),
+                           ('papers', 'm1/papers.parquet')):
+        if input_artifacts.get(name, {}).get('sha256') != corpus['outputs'][relative]['sha256']:
+            raise ValueError('Merged input checksums differ from corpus receipt')
+    for name in ('bibtex', 'references'):
+        if input_artifacts[name]['sha256'] not in config.get('input_checksums', {}).values():
+            raise ValueError('Original auto run does not bind the pinned merged inputs')
+    holds = _json(paths['manual_evidence_holds'])
+    if holds:
+        evidence_names = {'evidence_review', 'exact_recovery', 'acceptance'}
+        if evidence_names - paths.keys():
+            raise ValueError('Missing evidence for retained manual decisions')
+        review = _json(paths['evidence_review'])
+        source_root = paths['evidence_review'].parent
+        for archive in review['source_checksums']:
+            path = (source_root / archive).resolve()
+            if not path.is_relative_to(root) or path.relative_to(root).as_posix() not in manifest['artifact_checksums']:
+                raise ValueError('Evidence source archive lacks checksum coverage')
+        original = root / 'e1_handoff/manual' / review['original_manual_filename']
+        if _digest(original) != review['original_manual_sha256']:
+            raise ValueError('Retained evidence belongs to another original manual file')
+        verified = validate_retained_no_match(review, _json(paths['exact_recovery']),
+            source_root, original_rows, review['candidate_references'], holds)
+        validate_acceptance(_json(paths['acceptance']), verified, review['original_manual_sha256'], fingerprint)
+    else:
+        verified = []
+    return dict(pinned_provenance_passed=True, retained_manual_evidence_verified=len(verified))
+
+
+def _verify_corpus(root, manifest, split, keys, bibtex, references, papers):
+    pinned = manifest.get('input_artifacts', {})
+    for name, path in (('bibtex', bibtex), ('references', references), ('papers', papers)):
+        if name not in pinned or _digest(path) != pinned[name]['sha256']:
+            raise ValueError(f'External corpus checksum mismatch: {name}')
+    bib, refs = pq.read_table(bibtex), pq.read_table(references)
+    if streaming_pool_fingerprint(bib, refs) != manifest['candidate_pool_sha256']:
+        raise ValueError('External logical candidate pool differs from release')
+    bib_keys = set()
+    for batch in bib.select(['arxiv_id', 'citation_key']).to_batches(max_chunksize=32768):
+        bib_keys.update((r['arxiv_id'], r['citation_key']) for r in batch.to_pylist())
+    if not keys <= bib_keys:
+        raise ValueError('Groundtruth key not present in real BibTeX')
+    candidates = {}
+    for row in refs.select(['arxiv_id', 'ref_arxiv_id']).to_pylist():
+        if row['ref_arxiv_id']:
+            candidates.setdefault(row['arxiv_id'], set()).add(row['ref_arxiv_id'])
+    auto = {r['arxiv_id'] for r in split if r['label_pool'] == 'auto'}
+    if {k for k in keys if k[0] in auto} != {k for k in bib_keys if k[0] in auto}:
+        raise ValueError('Auto publications do not cover exactly their BibTeX keys')
+    train_pairs = 0
+    for batch in pq.ParquetFile(root / 'groundtruth.parquet').iter_batches(batch_size=32768):
+        for row in batch.to_pylist():
+            target = row['groundtruth_arxiv_id']
+            if target is not None and target not in candidates.get(row['arxiv_id'], set()):
+                raise ValueError('Groundtruth target not in same-publication real references')
+            if row['partition'] == 'train':
+                train_pairs += len(candidates.get(row['arxiv_id'], ()))
+    evidence_path = manifest.get('release_artifacts', {}).get('evidence_review')
+    if evidence_path:
+        review = _json(root / evidence_path)
+        actual = [r for r in refs.to_pylist() if r['arxiv_id'] == review['publication']]
+        if sorted(actual, key=lambda r: r['ref_arxiv_id']) != sorted(review['candidate_references'], key=lambda r: r['ref_arxiv_id']):
+            raise ValueError('Retained manual evidence candidates differ from real corpus')
+    universe = pq.read_table(papers, columns=['arxiv_id'])['arxiv_id'].to_pylist()
+    if len(set(universe)) != len(universe) or len(universe) != manifest['publication_population']:
+        raise ValueError('Real paper universe differs from release population')
+    if not {r['arxiv_id'] for r in split} <= set(universe):
+        raise ValueError('Split publication not present in real paper universe')
+    selected = {r['arxiv_id'] for r in split}
+    pub_counts = Counter(pub for pub, key in bib_keys)
+    pairs = sum(n * len(candidates.get(pub, ())) for pub, n in pub_counts.items() if pub in selected)
+    return dict(corpus_validation='passed', real_bibtex_keys=len(bib_keys),
+                candidate_pairs_for_selected_publications=pairs, labeled_training_pairs=train_pairs,
+                same_publication_targets_checked=True, exact_auto_key_coverage_checked=True)
 
 
 def _handoff_cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verify', required=True, help='Delivery root, e.g. runtime/matching')
+    parser.add_argument('--mode', choices=['strict', 'integrity'], default='strict')
+    parser.add_argument('--bibtex', type=Path)
+    parser.add_argument('--references', type=Path)
+    parser.add_argument('--papers', type=Path)
     args = parser.parse_args()
-    print(json.dumps(verify_handoff(args.verify), ensure_ascii=False, indent=2))
+    print(json.dumps(verify_handoff(args.verify, mode=args.mode, bibtex=args.bibtex,
+        references=args.references, papers=args.papers), ensure_ascii=False, indent=2))
 
 
 def main():

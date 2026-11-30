@@ -101,3 +101,18 @@ def test_migrated_fingerprint_survives_parquet_roundtrip_and_preserves_rows(tmp_
         b'original_candidate_pool_sha256': b'old', b'other': b'keep',
         b'original_file_sha256': b'original-checksum'}
     assert table.schema.metadata[b'candidate_pool_sha256'] == b'old'
+
+
+def test_acceptance_is_scoped_to_real_confirmer_and_actual_entry_count():
+    from matching.groundtruth import validate_acceptance
+    verified=[dict(arxiv_id='p',citation_key='k')]
+    accepted=dict(confirmed_by=dict(name='Actual confirmer'),recorded_at='2026-11-30T00:00:00Z',
+        confirmation_basis='Explicit recorded instruction',decision='retain_original_no_match',
+        entries=verified,entry_count=1,original_manual_sha256='original',candidate_pool_sha256='pool')
+    assert validate_acceptance(accepted,verified,'original','pool')['entry_count']==1
+    for field in ('confirmed_by','recorded_at','confirmation_basis'):
+        broken=deepcopy(accepted);broken.pop(field)
+        with pytest.raises(ValueError): validate_acceptance(broken,verified,'original','pool')
+    broken=deepcopy(accepted);broken['entry_count']=5
+    with pytest.raises(ValueError,match='exactly'):validate_acceptance(broken,verified,'original','pool')
+    with pytest.raises(ValueError,match='another'):validate_acceptance(accepted,verified,'changed','pool')

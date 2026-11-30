@@ -492,7 +492,10 @@ runtime/matching/
     ├── manifest.json
     ├── _SUCCESS
     ├── manual/                  # 4 file nhãn Parquet gốc
-    └── plans/                   # 4 kế hoạch JSON tương ứng
+    ├── plans/                   # 4 kế hoạch JSON tương ứng
+    ├── provenance/              # Corpus/freeze/run manifests, ledger và input SHA256
+    ├── evidence/                # Bằng chứng giữ nhãn gốc và xác nhận có phạm vi
+    └── reports/                 # Log, breakdown, benchmark giới hạn và mẫu QC
 ```
 
 `groundtruth.parquet` có đúng bốn cột `arxiv_id`, `citation_key`,
@@ -520,9 +523,64 @@ python -m pytest -q tests/test_matching_*.py
 
 PowerShell đặt biến môi trường bằng `$env:PYTHONPATH = 'src'`, rồi chạy
 `python -m matching.groundtruth verify-handoff --verify runtime/matching`. Lệnh kiểm tra checksum,
-schema, số dòng, phân chia publication, quota valid/test và quyết định manual
-so với nhãn gốc. E2 dùng trực tiếp `runtime/matching/groundtruth.parquet` như
+schema, số dòng, enum, kế hoạch gốc, quota từng reviewer và toàn nhóm, seed,
+nguồn gốc từng publication, audit và bằng chứng giữ nhãn manual.
+Mặc định là `--mode strict`; `--mode integrity` chỉ kiểm tính nguyên vẹn và
+nhất quán nội bộ, không được dùng để tuyên bố đã nghiệm thu quota E1.
+E2 dùng trực tiếp `runtime/matching/groundtruth.parquet` như
 lệnh `matching.model` ở phần trên; vẫn cần cung cấp các bảng M1/M2 tương ứng.
+
+Kiểm tra sâu trên corpus thực đã pin bằng checksum:
+
+```bash
+PYTHONPATH=src python -m matching.groundtruth verify-handoff --verify runtime/matching --mode strict --bibtex /release/m2/bibtex.parquet --references /release/m1/references.parquet --papers /release/m1/papers.parquet
+```
+
+Ba đường dẫn `/release/...` là ví dụ, thay bằng bảng hợp nhất đã chọn; không
+trỏ vào thư mục có nhiều snapshot rồi tự lấy bản mới nhất. Khi không truyền
+corpus, verifier ghi rõ `corpus_validation: not_requested`. Khi có đủ ba bảng,
+verifier đối chiếu SHA256, logical fingerprint, mọi key với BibTeX, target
+với references cùng publication và toàn bộ keys của các bài auto.
+
+`provenance/source_inputs.json` cung cấp Drive file ID và SHA256 của đầu vào
+từng thành viên để tải/kiểm tra lại; `manifest.json` pin checksum các bảng hợp
+nhất. Các locator có checksum giúp phát hiện thay đổi nội dung, không khẳng
+định thư mục Drive là kho bất biến. Ledger ghi cả bài chọn và bài loại.
+Source matcher gốc được lưu dạng `.py.txt` để đối chiếu checksum của lần auto,
+không phải module chạy mới.
+
+`evidence/acceptance.json` ghi người xác nhận Hiếu, chỉ thị đã nhận, số lượng
+và đúng các key được giữ. Giữ nguyên reviewer/thời gian gán nhãn gốc của Kiên.
+Source từng version, checksum, raw bibitem và vị trí ký tự được bàn giao để
+kiểm tra độc lập. Lệnh xuất nhóm yêu cầu `--acceptance /path/to/acceptance.json`;
+riêng cờ `--accept-retained-no-match` không thay thế bản xác nhận có phạm vi.
+`recovery_review.json` giữ bản ghi phục hồi trước xác nhận; quyết định chấp
+nhận cuối cùng nằm trong `acceptance.json`, không suy ra từ cờ pending lịch sử.
+
+Các fingerprint dùng chung quy tắc canonical: sắp xếp key, bỏ reference thiếu
+ID, gộp duplicate giống hệt và từ chối duplicate mâu thuẫn. Encoding SHA256 của
+input đã canonical giữ nguyên, nên fingerprint corpus đã bàn giao không đổi.
+
+### Báo cáo chất lượng và tích hợp E2/E3
+
+`reports/label_breakdown.json` ghi matched/no-match, positive rate và denominator
+theo manual/auto và train/valid/test. `reports/auto_qc_sample.parquet` chọn
+120 entry có seed để người gán nhãn kiểm tra: 20 matched và 20 no-match mỗi tập.
+Mẫu hiện chờ người kiểm tra, không phải 120 nhãn đã được xác nhận.
+
+Trên corpus đã chốt, E2 tạo 15.033.827 candidate pairs cho các publication
+được chọn, trong đó 14.959.848 pairs thuộc entry train đã gán nhãn. Đây là số
+đếm thực, không phải số entry nhân một số ứng viên giả định. Báo cáo benchmark
+giới hạn trong `reports/` không thay thế việc chạy toàn bộ E2/E3 trên máy đích.
+E1 không thay đổi code E2 hay cắt bớt nhãn để giảm RAM.
+
+`provenance/integration_contract.json` ghi đường dẫn split đúng, schema chín
+cột predictions và yêu cầu pin cả năm bảng nguồn. Các bảng elements/hierarchy
+hợp nhất cùng snapshot M2 còn cần nhóm E2/E3 cung cấp trước khi nghiệm thu
+pipeline cuối. Với E3, báo MRR@5 tổng hợp theo đề và thêm manual-only/auto-only,
+kèm denominator; không đổi schema predictions hoặc xem entry chưa gán là
+no-match. Nhãn auto là silver nên chỉ số trên auto không thay cho đánh giá
+độ đúng theo người gán nhãn.
 
 ### Tạo candidate pool và gán nhãn
 

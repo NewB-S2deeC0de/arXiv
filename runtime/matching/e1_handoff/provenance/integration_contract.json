@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "candidate_pool_sha256": "954494bfe289ab4795eca847e9c83f1fe11fbafc9c9891467d96e06d7c50ecd3",
+  "split_path": "runtime/matching/e1_handoff/publication_split.parquet",
+  "groundtruth_path": "runtime/matching/groundtruth.parquet",
+  "source_tables": {
+    "papers": {
+      "rows": 20000,
+      "bytes": 2903669,
+      "sha256": "ed4adb0b4b74f2c42e73603fd22e905cbd07fe13449856e91b9a4cd38912b518",
+      "relative_path": "m1/papers.parquet",
+      "reconstruction": "Merge checksum-pinned source_inputs using matching.group_tools inputs; full merged tables remain external.",
+      "status": "checksum_pinned"
+    },
+    "references": {
+      "rows": 377259,
+      "bytes": 65264567,
+      "sha256": "8ed9cae468f4150aa4fb0e0334cdadf7d2490dac013187d61954d4087376df9c",
+      "relative_path": "m1/references.parquet",
+      "reconstruction": "Merge checksum-pinned source_inputs using matching.group_tools inputs; full merged tables remain external.",
+      "status": "checksum_pinned"
+    },
+    "bibtex": {
+      "rows": 897170,
+      "bytes": 125069891,
+      "sha256": "b22683e0e876431c3a56a7ae73e4b5613b48aa3e24627c2e9d5b21b2fab4d20a",
+      "relative_path": "m2/bibtex.parquet",
+      "reconstruction": "Merge checksum-pinned source_inputs using matching.group_tools inputs; full merged tables remain external.",
+      "status": "checksum_pinned"
+    }
+  },
+  "pending_source_tables": {
+    "elements": {
+      "required": true,
+      "merged_sha256": null,
+      "status": "pending_coherent_group_M2_release",
+      "requirement": "Same parser snapshot as pinned per-member BibTeX; merge without element ID collisions and validate all hierarchy foreign keys."
+    },
+    "hierarchy": {
+      "required": true,
+      "merged_sha256": null,
+      "status": "pending_coherent_group_M2_release",
+      "requirement": "Same parser snapshot as pinned per-member BibTeX; merge without element ID collisions and validate all hierarchy foreign keys."
+    }
+  },
+  "e2_arguments": {
+    "bibtex": "<CORPUS_RELEASE>/m2/bibtex.parquet",
+    "references": "<CORPUS_RELEASE>/m1/references.parquet",
+    "elements": "<CORPUS_RELEASE>/m2/elements.parquet",
+    "groundtruth": "runtime/matching/groundtruth.parquet"
+  },
+  "e3_arguments": {
+    "splits": "runtime/matching/e1_handoff/publication_split.parquet",
+    "note": "Use explicit file paths; do not discover the most-recent references snapshot."
+  },
+  "predictions_columns": [
+    "arxiv_id",
+    "partition",
+    "citation_key",
+    "groundtruth_arxiv_id",
+    "cand_1",
+    "cand_2",
+    "cand_3",
+    "cand_4",
+    "cand_5"
+  ],
+  "hf_tables": [
+    "papers",
+    "references",
+    "elements",
+    "hierarchy",
+    "bibtex",
+    "predictions"
+  ],
+  "evaluation": {
+    "metric": "MRR@5",
+    "primary_scope": "all labeled test entries per assignment",
+    "additional_scopes": [
+      "manual-only",
+      "auto-only"
+    ],
+    "report_denominators": true,
+    "no_match_handling": "Follow assignment/evaluator convention consistently; report denominator and no-match count explicitly.",
+    "unlabelled_entries": "Exclude from supervised/evaluation label denominator; null targets in groundtruth are labeled no-match."
+  },
+  "actual_selected_candidate_pairs": 15033827,
+  "actual_labeled_training_pairs": 14959848,
+  "full_pipeline_acceptance": "Pending full E2/E3 run on coherent five-source-table corpus; E1 metadata readiness is not full M3 acceptance."
+}

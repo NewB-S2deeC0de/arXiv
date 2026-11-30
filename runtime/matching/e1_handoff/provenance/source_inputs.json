@@ -1,0 +1,317 @@
+[
+  {
+    "source_member": "Hieu",
+    "bytes": 739501,
+    "sha256": "50c9a9d3f3858886d5bf99b71ee5fcbf3005fbf8f20e5f1d0cb9b1ccf5e265a5",
+    "drive_file_id": "11UOQ62TGJca3_0UxQ53zSurGYWnfkNqn",
+    "relative_path": "M1/papers.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=11UOQ62TGJca3_0UxQ53zSurGYWnfkNqn",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Hieu",
+    "bytes": 15703847,
+    "sha256": "9200521829dec8a4e14f602a00e19a9fb0ffe9e8c9b16de2669986d31835c1f9",
+    "drive_file_id": "1yRoDhebygLq-XwwQbAKGYTI_pprjUlLs",
+    "relative_path": "M1/references.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1yRoDhebygLq-XwwQbAKGYTI_pprjUlLs",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Hieu",
+    "bytes": 1220479,
+    "sha256": "699bcf4cb8844a2a2e7b40bcc139a8ac1a2fc38de52c424225da58a8569ac47e",
+    "drive_file_id": "1hPus6V4CuhVlFl16IngeLV0gvZ5wIoSv",
+    "relative_path": "M1/reference_snapshots.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1hPus6V4CuhVlFl16IngeLV0gvZ5wIoSv",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Hieu",
+    "bytes": 28878073,
+    "sha256": "e3d5de400898030f996742ab2932daa6651391e45d1de16fb50cfd72614047ad",
+    "drive_file_id": "1_X1eeu24r2Z-ucsZ11QfDI9PehntK7B0",
+    "relative_path": "M2/bibtex.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1_X1eeu24r2Z-ucsZ11QfDI9PehntK7B0",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Hieu",
+    "bytes": 2949,
+    "sha256": "ca38f01f6817bb404a4462a7d7500fbe216214c05fa3ad36980fb960aa6d58f0",
+    "drive_file_id": "1Pc9HsdfueqTFldpsIL4fMz141eE7-sNb",
+    "relative_path": "M1/manifest.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1Pc9HsdfueqTFldpsIL4fMz141eE7-sNb",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Hieu",
+    "bytes": 3264574,
+    "sha256": "8fcdd11f36aab5ef9e7993f9568d3db8217f11bf245de7fc379c1b53da887fb7",
+    "drive_file_id": "114apLNMBN0pyYS-R5iLzMO8elg6ENFbQ",
+    "relative_path": "M2/checkpoint.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=114apLNMBN0pyYS-R5iLzMO8elg6ENFbQ",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Hieu",
+    "bytes": 127074,
+    "sha256": "3d37f6bed0a1865c59b8ab77bdc3cbf842b5af9c4f837c2056a5d307ebec46ec",
+    "drive_file_id": "1wDP7GUEKh68gyUr2k9fBD1_pGCtc47mn",
+    "relative_path": "Manual/hieu.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1wDP7GUEKh68gyUr2k9fBD1_pGCtc47mn",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Hieu",
+    "bytes": 11278,
+    "sha256": "832f7fd419db3f355c2e2e78f4f19fb6261f98fa6c7eae1076f2c18b8e09a205",
+    "drive_file_id": "1btIXd2ldhgIGIlPjIZPK5bDGMzozDN_D",
+    "relative_path": "Manual/hieu.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1btIXd2ldhgIGIlPjIZPK5bDGMzozDN_D",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Hieu",
+    "bytes": 842391,
+    "sha256": "3153175859b3ed21306f7484a28697a6fea4babc6c9ce145b22c5ea2ed411e63",
+    "drive_file_id": "1xMj-X8OxSiovQKOxNNMwu0LZ-xNW4xNq",
+    "relative_path": "M2/manifest.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1xMj-X8OxSiovQKOxNNMwu0LZ-xNW4xNq",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Tan",
+    "bytes": 770188,
+    "sha256": "092d76372b79d7fc3c747bd25ab962041554e22c4d38a2797b5d9db76c89be2b",
+    "drive_file_id": "1XHlbBqxvK3WcK4shHA0z_ro-q_SzT075",
+    "relative_path": "M1/papers.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1XHlbBqxvK3WcK4shHA0z_ro-q_SzT075",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Tan",
+    "bytes": 16225025,
+    "sha256": "4cb3f4642c063d1b3478c9aca33fdbca067cee3d9c790c80ac343fe685fd6e8d",
+    "drive_file_id": "1QSuzSf9HejCdkvul61yS5Ag8WmNreqnl",
+    "relative_path": "M1/references.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1QSuzSf9HejCdkvul61yS5Ag8WmNreqnl",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Tan",
+    "bytes": 1233051,
+    "sha256": "2c8a0e14ece689b4ea0b5b1ea7158d060ab2d010f167aee088383845fb0caee2",
+    "drive_file_id": "1--2KHkFsLeAOHvHBj4OSfIo3CGYk9Ka2",
+    "relative_path": "M1/reference_snapshots.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1--2KHkFsLeAOHvHBj4OSfIo3CGYk9Ka2",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Tan",
+    "bytes": 32766667,
+    "sha256": "09d4c8ea00bc18417a5310fbe84ef17f44c48796f7b6c0c7cf163d146dd9a519",
+    "drive_file_id": "1OW81Wd2EXOO0b_KmMhI1WscCVu6csuzW",
+    "relative_path": "M2/bibtex.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1OW81Wd2EXOO0b_KmMhI1WscCVu6csuzW",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Tan",
+    "bytes": 3132,
+    "sha256": "2e172ba276b4e1c5e43964d4b6534fbb2f8e706cb00e7c659468e3ab34013c21",
+    "drive_file_id": "1cFd3OFQdgjk6wnm0NO3S1iHg0n1Ff6B4",
+    "relative_path": "M1/manifest.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1cFd3OFQdgjk6wnm0NO3S1iHg0n1Ff6B4",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Tan",
+    "bytes": 3248797,
+    "sha256": "2415179086a24268841dabe654e090a66ffda11c4639111c022d10cae190693e",
+    "drive_file_id": "1SKq12GFYgE-ZWcD1nkg0eoQWGjqWAOwo",
+    "relative_path": "M2/checkpoint.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1SKq12GFYgE-ZWcD1nkg0eoQWGjqWAOwo",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Tan",
+    "bytes": 98429,
+    "sha256": "4faca0be89b2db11816b1ad4d403bfba734cf0ba9704dffcb444fa209a5d6182",
+    "drive_file_id": "1SreSOLhRg797Y5mFN3jDARHBtHvNMxmD",
+    "relative_path": "Manual/nhattan.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1SreSOLhRg797Y5mFN3jDARHBtHvNMxmD",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Tan",
+    "bytes": 11357,
+    "sha256": "37e899081c9db1db72115e6a9b56c383b9e143775a155a6285b1855f3dd9e02b",
+    "drive_file_id": "1_bn1omqfbPJdhTkJCfY4D-k6CkjPnSkq",
+    "relative_path": "Manual/nhattan.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1_bn1omqfbPJdhTkJCfY4D-k6CkjPnSkq",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "Tan",
+    "bytes": 834115,
+    "sha256": "b009684fe559e023f2d6cfadf47be7e4c5b0750e644a3ed5379bcf5a78516264",
+    "drive_file_id": "1A9by_VJB8AL8TyqKYuxbr4wsU8H_UfVa",
+    "relative_path": "M2/manifest.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1A9by_VJB8AL8TyqKYuxbr4wsU8H_UfVa",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "kien",
+    "bytes": 749804,
+    "sha256": "c34da4d2e8a0b313ee9d5ea8173baf21a14e69405c6bd225142b40064bfc3bca",
+    "drive_file_id": "18G2kAgEFmtDbOgfxe9A6Sn9a4wBbvMA6",
+    "relative_path": "M1/papers.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=18G2kAgEFmtDbOgfxe9A6Sn9a4wBbvMA6",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "kien",
+    "bytes": 16687912,
+    "sha256": "36c514a91395a3d2c84b352e0f9fbe0a467f22e71af8f19cb876c2adc96b4fda",
+    "drive_file_id": "1rKSLuHXL6-m6sOGX2l6JaMaE9uwIkSRI",
+    "relative_path": "M1/references.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1rKSLuHXL6-m6sOGX2l6JaMaE9uwIkSRI",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "kien",
+    "bytes": 1260983,
+    "sha256": "e17e4e6c2a3465dc6227efa957110eee0f859de20d6fe420c1a07eb79719bb35",
+    "drive_file_id": "17-hxEHvzBbqoCte6NqtmEL4ZNU92O2a8",
+    "relative_path": "M1/reference_snapshots.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=17-hxEHvzBbqoCte6NqtmEL4ZNU92O2a8",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "kien",
+    "bytes": 32026254,
+    "sha256": "0865180e3060d43c359cd89607433e7f7e28a83764dce73d3ee8b8669b656b2b",
+    "drive_file_id": "1aSEde8KxNAUKJIDGfBWq9QGZIOqNAKBS",
+    "relative_path": "M2/bibtex.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1aSEde8KxNAUKJIDGfBWq9QGZIOqNAKBS",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "kien",
+    "bytes": 3237,
+    "sha256": "1ed4301649e808fda24f81200e97e99def5ff2807b7eefc7448da5978fa805a0",
+    "drive_file_id": "1sMK2Elun5DRhVvfsDKT_U8ahlYssqL5n",
+    "relative_path": "M1/manifest.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1sMK2Elun5DRhVvfsDKT_U8ahlYssqL5n",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "kien",
+    "bytes": 3256206,
+    "sha256": "62c33e95a620b0553ceee74e622e9ef96cd1b06f109883530a67481759319d44",
+    "drive_file_id": "1HAWqWtXLq1Pkvm5G7p-7Zl4snaw2YQfc",
+    "relative_path": "M2/checkpoint.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1HAWqWtXLq1Pkvm5G7p-7Zl4snaw2YQfc",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "kien",
+    "bytes": 84344,
+    "sha256": "9d7310747205bc72ee30a8706024078eca2cc12e6ddba0072e78a358c71ebd3b",
+    "drive_file_id": "1N4N24Obp-Jiw78hlMMQ8twSx37dI-scY",
+    "relative_path": "Manual/bui_tan_kien.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1N4N24Obp-Jiw78hlMMQ8twSx37dI-scY",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "kien",
+    "bytes": 11037,
+    "sha256": "5d82e0bf0af983931ed749605d88a40b3bedd9ea16cbd886a1c4df34599feb4c",
+    "drive_file_id": "1VJ3IcHKf64NCgObHZ9ndzYIreyJiZwDJ",
+    "relative_path": "Manual/bui_tan_kien.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1VJ3IcHKf64NCgObHZ9ndzYIreyJiZwDJ",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "theanh",
+    "bytes": 765123,
+    "sha256": "85ad05ccaa5662056620a93ac22227cdf43ba29aa52f917b945851a6c7c9a0f7",
+    "drive_file_id": "1uxktR7hivjPj0zOozzCah87DrSTHPgcH",
+    "relative_path": "M1/papers.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1uxktR7hivjPj0zOozzCah87DrSTHPgcH",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "theanh",
+    "bytes": 17968781,
+    "sha256": "88aeb2960851d618bf53d1b23a96f9973e1b7619b6bd76a67250f14c7806bdd9",
+    "drive_file_id": "197sHlNj3NS94OeNITPm7Zq_XR-6ZlZeV",
+    "relative_path": "M1/references.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=197sHlNj3NS94OeNITPm7Zq_XR-6ZlZeV",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "theanh",
+    "bytes": 1273346,
+    "sha256": "2e36b4b6938fcc10fbf5fb3bfd819f44cc7bbde3a21b44af7845f75bc0dfe623",
+    "drive_file_id": "1m1ilqDbyw-_VIRc9ataRsw5r4vS2n05L",
+    "relative_path": "M1/reference_snapshots.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1m1ilqDbyw-_VIRc9ataRsw5r4vS2n05L",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "theanh",
+    "bytes": 31948606,
+    "sha256": "11ae36c03c33814c02fc9722b7ae1cadd6ed277b94da957adb346ffdd2e0f467",
+    "drive_file_id": "1jRh3RIkxx6L5hEccFOowzZpSUXrXLMlf",
+    "relative_path": "M2/bibtex.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1jRh3RIkxx6L5hEccFOowzZpSUXrXLMlf",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "theanh",
+    "bytes": 2913,
+    "sha256": "4c12bf919de93556da33e0e5c463c7cd355b8c6f6623fa2f88b8f82211e996f2",
+    "drive_file_id": "1QEWfSheAnLSZ9pNoTjKKnpoSTDfuTJ3j",
+    "relative_path": "M1/manifest.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1QEWfSheAnLSZ9pNoTjKKnpoSTDfuTJ3j",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "theanh",
+    "bytes": 3252003,
+    "sha256": "dc9d310b7a040c52aaa134002cbecbcea835e485d5b8589245afd05460528923",
+    "drive_file_id": "1dPCgxYENGyy-IN4pYgui0vV7HSvgiuA2",
+    "relative_path": "M2/checkpoint.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1dPCgxYENGyy-IN4pYgui0vV7HSvgiuA2",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "theanh",
+    "bytes": 80757,
+    "sha256": "e38cb9863e862aabd5e6c3cf95b5400a75a7d632bf7ffa349b5b4ac848bea5a7",
+    "drive_file_id": "1sCLCyBHGzZ5hfLiEZB4PlrTLLoTgdc_Z",
+    "relative_path": "Manual/theanh.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1sCLCyBHGzZ5hfLiEZB4PlrTLLoTgdc_Z",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "theanh",
+    "bytes": 11281,
+    "sha256": "166afd868fd3706bdaf8b0eca986b103abed1e95abccc789620af7e59ee0aee0",
+    "drive_file_id": "1JGXdHMfsq4wOECUYm5AlSAY9oQxzpHMO",
+    "relative_path": "Manual/theanh.parquet",
+    "download_url": "https://drive.google.com/uc?export=download&id=1JGXdHMfsq4wOECUYm5AlSAY9oQxzpHMO",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  },
+  {
+    "source_member": "theanh",
+    "bytes": 835751,
+    "sha256": "d99fa41f5915b7111ed2ea4e52d9f582536539630b26a403a4dc5734b1ca302a",
+    "drive_file_id": "1tYqllL0Vd9KnVrehEEtRO-lUa3Y6F5wC",
+    "relative_path": "M2/manifest.json",
+    "download_url": "https://drive.google.com/uc?export=download&id=1tYqllL0Vd9KnVrehEEtRO-lUa3Y6F5wC",
+    "locator_kind": "drive_file_id_with_content_sha256"
+  }
+]

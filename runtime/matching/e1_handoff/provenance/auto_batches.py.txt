@@ -1,0 +1,172 @@
+"""Resumable orchestration around auto_matcher; the heuristic policy is unchanged."""
+
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, as_completed
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import time
+
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
+
+from .auto_matcher import AUTO_LABEL_SCHEMA, EVIDENCE_SCHEMA, POLICY, write_auto_labels
+from .candidate_pool import build_candidate_pool
+from .group_inputs import streaming_pool_fingerprint
+
+_INPUTS = None
+
+
+def _sha(path):
+    with Path(path).open('rb') as handle:
+        return hashlib.file_digest(handle, 'sha256').hexdigest()
+
+
+def _json_write(path, data):
+    temp = path.with_name(path.name + '.tmp')
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+    os.replace(temp, path)
+
+
+def _initialize(bibtex, references, papers):
+    global _INPUTS
+    pa.set_cpu_count(1)
+    pa.set_io_thread_count(1)
+    _INPUTS = (pq.ParquetFile(bibtex).read(), pq.ParquetFile(references).read(),
+               pq.ParquetFile(papers).read() if papers else None)
+
+
+def _batch(job):
+    target, publications = job
+    target = Path(target)
+    ids = pa.array(publications, type=pa.string())
+    bib, refs, papers = _INPUTS
+    pool = build_candidate_pool(
+        bib.filter(pc.is_in(bib['arxiv_id'], value_set=ids)),
+        refs.filter(pc.is_in(refs['arxiv_id'], value_set=ids)))
+    temp = target.with_name(target.name + '.working')
+    if temp.exists():
+        # This is an internal temporary directory, never an input directory.
+        if (temp.resolve().parent != target.parent.resolve()
+                or not temp.resolve().is_relative_to(target.parent.resolve())
+                or not temp.name.endswith('.working')):
+            raise ValueError('Unsafe batch temporary path')
+        shutil.rmtree(temp)
+    report = write_auto_labels(pool, temp, papers=papers)
+    receipt = dict(publications=publications,
+        counts=report['counts'], checksums={name: _sha(temp / name) for name in (
+            'auto_labels.parquet', 'pair_evidence.parquet', 'summary.json')})
+    _json_write(temp / 'batch_receipt.json', receipt)
+    temp.rename(target)
+    return receipt
+
+
+def _batch_valid(path, publications):
+    if not (path / '_SUCCESS').is_file() or not (path / 'batch_receipt.json').is_file():
+        return False
+    receipt = json.loads((path / 'batch_receipt.json').read_text(encoding='utf-8'))
+    return receipt['publications'] == publications and all(
+        _sha(path / name) == digest for name, digest in receipt['checksums'].items())
+
+
+def run_batched_auto(bibtex, references, output, *, papers=None, publications=None,
+                     excluded_publications=(), batch_publications=100, workers=1,
+                     resume=False, log=print):
+    if batch_publications < 1 or workers < 1:
+        raise ValueError('Batch size and workers must be positive')
+    bibtex, references = Path(bibtex), Path(references)
+    output = Path(output)
+    input_paths = [bibtex, references] + ([Path(papers)] if papers else [])
+    if any(p.resolve().is_relative_to(output.resolve()) for p in input_paths):
+        raise ValueError('Output cannot contain input files')
+    config = dict(schema_version=1, input_checksums={str(p.resolve()): _sha(p) for p in input_paths},
+        matcher_implementation_sha256=_sha(Path(__file__).with_name('auto_matcher.py')),
+        policy=POLICY, batch_publications=batch_publications,
+        publications=sorted(set(publications)) if publications is not None else None,
+        excluded_publications=sorted(set(excluded_publications)))
+    if output.exists():
+        if not resume:
+            raise FileExistsError(output)
+        if _read_config(output) != config:
+            raise ValueError('Resume inputs, policy or selection changed')
+    else:
+        output.mkdir(parents=True)
+        _json_write(output / 'run_config.json', config)
+    if (output / '_SUCCESS').exists():
+        report = json.loads((output / 'summary.json').read_text(encoding='utf-8'))
+        if not all(_sha(output / name) == digest for name,digest in report['output_checksums'].items()):
+            raise ValueError('Completed output checksum mismatch')
+        return report
+    bib = pq.ParquetFile(bibtex).read()
+    refs = pq.ParquetFile(references).read()
+    available = set(bib['arxiv_id'].to_pylist())
+    selected = available if publications is None else set(publications)
+    excluded = set(excluded_publications)
+    if selected - available or excluded - available:
+        raise ValueError('Publication not present in BibTeX')
+    selected = sorted(selected - excluded)
+    if not selected:
+        raise ValueError('No publications selected')
+    fingerprint = streaming_pool_fingerprint(bib, refs)
+    del bib, refs
+    parts = output / '_batches'; parts.mkdir(exist_ok=True)
+    jobs = [(parts / f'{i//batch_publications:05d}', selected[i:i+batch_publications])
+            for i in range(0, len(selected), batch_publications)]
+    pending = [(path, ids) for path,ids in jobs if not _batch_valid(path, ids)]
+    if any(path.exists() for path, _ in pending):
+        raise ValueError('Corrupt finished batch; preserve it and investigate before resuming')
+    done = len(jobs) - len(pending)
+    started = time.monotonic()
+    log(f'Batches: {len(jobs)} | already completed: {done} | publications: {len(selected)}')
+    with ProcessPoolExecutor(max_workers=workers, initializer=_initialize,
+            initargs=(str(bibtex), str(references), str(papers) if papers else None)) as executor:
+        futures = {executor.submit(_batch, (str(path), ids)): path for path,ids in pending}
+        for future in as_completed(futures):
+            receipt = future.result()
+            done += 1
+            progress = dict(completed_batches=done, total_batches=len(jobs),
+                elapsed_this_session_seconds=round(time.monotonic()-started, 1),
+                last_batch=futures[future].name, last_batch_counts=receipt['counts'])
+            _json_write(output / 'progress.json', progress)
+            log(json.dumps(progress, ensure_ascii=False))
+    log('All batches completed; merging outputs.')
+    counts = Counter(); completed = []; needs_review = []; warnings = set(); doi_hashes = set()
+    for path, _ in jobs:
+        report = json.loads((path / 'summary.json').read_text(encoding='utf-8'))
+        counts.update(report['counts'])
+        completed.extend(report['completed_publications'])
+        needs_review.extend(report['review_publications'])
+        warnings.update(report['warnings']); doi_hashes.add(report['papers_doi_sha256'])
+    if len(doi_hashes) != 1:
+        raise ValueError('DOI inputs differ between batches')
+    for name, schema in [('auto_labels', AUTO_LABEL_SCHEMA), ('pair_evidence', EVIDENCE_SCHEMA)]:
+        temp = output / f'{name}.parquet.tmp'
+        with pq.ParquetWriter(temp, schema, compression='snappy') as writer:
+            for path, _ in jobs:
+                for batch in pq.ParquetFile(path / f'{name}.parquet').iter_batches(batch_size=8192):
+                    writer.write_batch(batch)
+        os.replace(temp, output / f'{name}.parquet')
+    with pq.ParquetWriter(output / 'review_queue.parquet', AUTO_LABEL_SCHEMA) as writer:
+        for batch in pq.ParquetFile(output / 'auto_labels.parquet').iter_batches(batch_size=8192):
+            table = pa.Table.from_batches([batch])
+            writer.write_table(table.filter(pc.equal(table['label_status'], 'needs_review')))
+    report = dict(policy=POLICY, candidate_pool_sha256=fingerprint,
+        papers_doi_sha256=next(iter(doi_hashes)), publications=selected,
+        excluded_publications=sorted(excluded), counts=dict(counts),
+        completed_publications=sorted(completed), review_publications=sorted(needs_review),
+        warnings=sorted(warnings), batch_publications=batch_publications,
+        output_checksums={name: _sha(output / name) for name in (
+            'auto_labels.parquet', 'pair_evidence.parquet', 'review_queue.parquet')})
+    _json_write(output / 'summary.json', report)
+    (output / '_SUCCESS').write_text('completed\n', encoding='utf-8')
+    return report
+
+
+def _read_config(output):
+    path = output / 'run_config.json'
+    if not path.is_file():
+        raise ValueError('Missing original run configuration')
+    return json.loads(path.read_text(encoding='utf-8'))

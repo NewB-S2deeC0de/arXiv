@@ -97,3 +97,37 @@ def test_manual_eligibility_counts_unique_entries():
     assert pool.summary.to_pylist()[0]['manual_eligible'] is True
     assert pool.entries.num_rows == 20
     assert pool.duplicate_entry_rows == 1
+@pytest.mark.parametrize('case', ['reorder', 'duplicate_entry', 'duplicate_reference', 'null_reference', 'empty_reference', 'missing_doi'])
+def test_streaming_fingerprint_uses_the_same_canonical_identity_rules(case):
+    from matching.candidate_pool import pool_fingerprint, streaming_pool_fingerprint
+    bib = pa.Table.from_pylist([dict(arxiv_id='p', citation_key='b', title='Title B'),
+                               dict(arxiv_id='p', citation_key='a', title='Title A')])
+    refs = pa.Table.from_pylist([dict(arxiv_id='p', ref_arxiv_id='r2', ref_title='Other'),
+                                dict(arxiv_id='p', ref_arxiv_id='r1', ref_title='Title')])
+    if case == 'reorder': bib = bib.take(pa.array([1, 0])); refs = refs.take(pa.array([1, 0]))
+    if case == 'duplicate_entry': bib = pa.concat_tables([bib, bib])
+    if case == 'duplicate_reference': refs = pa.concat_tables([refs, refs])
+    if case in ('null_reference', 'empty_reference'):
+        extra = pa.Table.from_pylist([dict(arxiv_id='p', ref_arxiv_id=None if case == 'null_reference' else '', ref_title='Ignored')], schema=refs.schema)
+        refs = pa.concat_tables([refs, extra])
+    if case == 'missing_doi': refs = refs.append_column('ref_doi', pa.nulls(refs.num_rows, type=pa.string()))
+    assert streaming_pool_fingerprint(bib, refs) == pool_fingerprint(build_candidate_pool(bib, refs))
+
+
+def test_both_fingerprint_paths_reject_conflicting_duplicates():
+    from matching.candidate_pool import streaming_pool_fingerprint
+    bib = pa.Table.from_pylist([dict(arxiv_id='p', citation_key='k')])
+    refs = pa.Table.from_pylist([dict(arxiv_id='p', ref_arxiv_id='r', ref_title='First'),
+                                dict(arxiv_id='p', ref_arxiv_id='r', ref_title='Conflicting')])
+    for function in (build_candidate_pool, streaming_pool_fingerprint):
+        with pytest.raises(ValueError, match='Conflicting rows'):
+            function(bib, refs)
+
+
+def test_canonical_fingerprint_keeps_the_published_encoding():
+    from matching.candidate_pool import streaming_pool_fingerprint
+    bib = pa.Table.from_pylist([dict(arxiv_id='p1', citation_key='a', title='Matching title', authors=['Smith, A']),
+                               dict(arxiv_id='p2', citation_key='b', title='Another title', authors=['Jones, B'])])
+    refs = pa.Table.from_pylist([dict(arxiv_id='p1', ref_arxiv_id='r1', ref_title='Matching title', ref_authors=['A Smith']),
+                                dict(arxiv_id='p2', ref_arxiv_id='r2', ref_title='Another title', ref_authors=['B Jones'])])
+    assert streaming_pool_fingerprint(bib, refs) == '2afe34f2b89c774db721d89edb1d22f28fe4041565392c3b0e46f0ba1e4c147b'

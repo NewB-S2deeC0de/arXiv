@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "scope": "merged_group_matcher_inputs",
+  "candidate_pool_sha256": "954494bfe289ab4795eca847e9c83f1fe11fbafc9c9891467d96e06d7c50ecd3",
+  "source_members": [
+    "Hieu",
+    "Tan",
+    "kien",
+    "theanh"
+  ],
+  "outputs": {
+    "m1/papers.parquet": {
+      "rows": 20000,
+      "bytes": 2903669,
+      "sha256": "ed4adb0b4b74f2c42e73603fd22e905cbd07fe13449856e91b9a4cd38912b518"
+    },
+    "m1/references.parquet": {
+      "rows": 377259,
+      "bytes": 65264567,
+      "sha256": "8ed9cae468f4150aa4fb0e0334cdadf7d2490dac013187d61954d4087376df9c"
+    },
+    "m1/reference_snapshots.parquet": {
+      "rows": 32936,
+      "bytes": 4939725,
+      "sha256": "689dc9eaa16433244ca7f62091c04bbad77eaf94db998df1198575ef0c180175"
+    },
+    "m2/bibtex.parquet": {
+      "rows": 897170,
+      "bytes": 125069891,
+      "sha256": "b22683e0e876431c3a56a7ae73e4b5613b48aa3e24627c2e9d5b21b2fab4d20a"
+    }
+  },
+  "artifact_checksums": {
+    "m1/papers.parquet": "ed4adb0b4b74f2c42e73603fd22e905cbd07fe13449856e91b9a4cd38912b518",
+    "m1/reference_snapshots.parquet": "689dc9eaa16433244ca7f62091c04bbad77eaf94db998df1198575ef0c180175",
+    "m1/references.parquet": "8ed9cae468f4150aa4fb0e0334cdadf7d2490dac013187d61954d4087376df9c",
+    "m2/bibtex.parquet": "b22683e0e876431c3a56a7ae73e4b5613b48aa3e24627c2e9d5b21b2fab4d20a",
+    "manual_evidence_checks.json": "0030fa090310bddc47a404d90fb7a50ee6e23a8249fe2388c1e2eb8d748d2529",
+    "manual_publications.json": "d4326035014a49939984af3dbe54010fa5f6304d16b328e8cf6d3568567587e9",
+    "originals/Hieu/M1/manifest.json": "ca38f01f6817bb404a4462a7d7500fbe216214c05fa3ad36980fb960aa6d58f0",
+    "originals/Hieu/M2/checkpoint.json": "8fcdd11f36aab5ef9e7993f9568d3db8217f11bf245de7fc379c1b53da887fb7",
+    "originals/Hieu/M2/manifest.json": "3153175859b3ed21306f7484a28697a6fea4babc6c9ce145b22c5ea2ed411e63",
+    "originals/Hieu/Manual/hieu.json": "3d37f6bed0a1865c59b8ab77bdc3cbf842b5af9c4f837c2056a5d307ebec46ec",
+    "originals/Hieu/Manual/hieu.parquet": "832f7fd419db3f355c2e2e78f4f19fb6261f98fa6c7eae1076f2c18b8e09a205",
+    "originals/kien/M1/manifest.json": "1ed4301649e808fda24f81200e97e99def5ff2807b7eefc7448da5978fa805a0",
+    "originals/kien/M2/checkpoint.json": "62c33e95a620b0553ceee74e622e9ef96cd1b06f109883530a67481759319d44",
+    "originals/kien/Manual/bui_tan_kien.json": "9d7310747205bc72ee30a8706024078eca2cc12e6ddba0072e78a358c71ebd3b",
+    "originals/kien/Manual/bui_tan_kien.parquet": "5d82e0bf0af983931ed749605d88a40b3bedd9ea16cbd886a1c4df34599feb4c",
+    "originals/Tan/M1/manifest.json": "2e172ba276b4e1c5e43964d4b6534fbb2f8e706cb00e7c659468e3ab34013c21",
+    "originals/Tan/M2/checkpoint.json": "2415179086a24268841dabe654e090a66ffda11c4639111c022d10cae190693e",
+    "originals/Tan/M2/manifest.json": "b009684fe559e023f2d6cfadf47be7e4c5b0750e644a3ed5379bcf5a78516264",
+    "originals/Tan/Manual/nhattan.json": "4faca0be89b2db11816b1ad4d403bfba734cf0ba9704dffcb444fa209a5d6182",
+    "originals/Tan/Manual/nhattan.parquet": "37e899081c9db1db72115e6a9b56c383b9e143775a155a6285b1855f3dd9e02b",
+    "originals/theanh/M1/manifest.json": "4c12bf919de93556da33e0e5c463c7cd355b8c6f6623fa2f88b8f82211e996f2",
+    "originals/theanh/M2/checkpoint.json": "dc9d310b7a040c52aaa134002cbecbcea835e485d5b8589245afd05460528923",
+    "originals/theanh/M2/manifest.json": "d99fa41f5915b7111ed2ea4e52d9f582536539630b26a403a4dc5734b1ca302a",
+    "originals/theanh/Manual/theanh.json": "e38cb9863e862aabd5e6c3cf95b5400a75a7d632bf7ffa349b5b4ac848bea5a7",
+    "originals/theanh/Manual/theanh.parquet": "166afd868fd3706bdaf8b0eca986b103abed1e95abccc789620af7e59ee0aee0",
+    "provenance/input_files.json": "aefac2fca2e1e34ebbb2c7c241496b65655f8b5de91d4759b7973e8582128a04",
+    "provenance/publication_sources.parquet": "609e63883dcb36a121f8382e6501890a2c541d6635f6759f03d85aad3d9adbf7",
+    "quality/checkpoint_sources.json": "c884f87b22198c6d5c0ad75906e9711f6ba0247f23d66b1c56a2ef6bee773e49",
+    "quality/publications.parquet": "93c7fdfb9d99edcc65de0ccabf200c7236bb5d3ac32d278a20c398f6c8c29036",
+    "validation_report.json": "4aa1badad881331b936bac867eae48ac7f84a11e2fbf39e2d31982f4b385aa2c"
+  },
+  "original_manual_files_unchanged": true,
+  "doi_enrichment_included": false
+}

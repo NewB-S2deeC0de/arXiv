@@ -1,0 +1,69 @@
+{
+  "rows": [
+    {
+      "label_pool": "manual",
+      "partition": "train",
+      "matched": 111,
+      "no_match": 129,
+      "needs_review": 0,
+      "denominator": 240,
+      "positive_rate": 0.4625
+    },
+    {
+      "label_pool": "manual",
+      "partition": "valid",
+      "matched": 33,
+      "no_match": 47,
+      "needs_review": 0,
+      "denominator": 80,
+      "positive_rate": 0.4125
+    },
+    {
+      "label_pool": "manual",
+      "partition": "test",
+      "matched": 38,
+      "no_match": 42,
+      "needs_review": 0,
+      "denominator": 80,
+      "positive_rate": 0.475
+    },
+    {
+      "label_pool": "auto",
+      "partition": "train",
+      "matched": 188457,
+      "no_match": 406797,
+      "needs_review": 0,
+      "denominator": 595254,
+      "positive_rate": 0.31659930046669155
+    },
+    {
+      "label_pool": "auto",
+      "partition": "valid",
+      "matched": 83,
+      "no_match": 117,
+      "needs_review": 0,
+      "denominator": 200,
+      "positive_rate": 0.415
+    },
+    {
+      "label_pool": "auto",
+      "partition": "test",
+      "matched": 44,
+      "no_match": 152,
+      "needs_review": 0,
+      "denominator": 196,
+      "positive_rate": 0.22448979591836735
+    }
+  ],
+  "unfiltered_auto_run": {
+    "no_match": 652515,
+    "matched": 243412,
+    "needs_review": 1243
+  },
+  "frozen_auto": {
+    "matched": 188584,
+    "no_match": 407066,
+    "needs_review": 0
+  },
+  "interpretation": "Positive rate and agreement with silver labels are not human accuracy estimates."
+}

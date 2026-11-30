@@ -65,35 +65,49 @@ def _read_parquet(source):
 
 
 def _records(table, fields, keys, *, exclude_missing_reference=False):
+    stats = dict(excluded=0, duplicates=0)
+    rows = list(_canonical_rows(table, fields, keys,
+        exclude_missing_reference=exclude_missing_reference, stats=stats))
+    return pa.Table.from_pylist(rows, schema=pa.schema(fields)), stats['excluded'], stats['duplicates']
+
+
+def _canonical_rows(table, fields, keys, *, exclude_missing_reference=False, stats=None):
+    """One sorted identity/duplicate policy for pools and streaming fingerprints."""
     missing = set(keys) - set(table.column_names)
     if missing:
         raise ValueError(f'Missing required columns: {sorted(missing)}')
-    rows = table.select([field.name for field in fields if field.name in table.column_names]).to_pylist()
-    unique = {}
-    excluded = duplicates = 0
-    for row in rows:
-        publication = row['arxiv_id']
-        if not isinstance(publication, str) or not publication.strip():
-            raise ValueError('arxiv_id must be a non-empty string')
-        if exclude_missing_reference and row['ref_arxiv_id'] in (None, ''):
-            excluded += 1
-            continue
-        for key in keys:
-            if not isinstance(row[key], str) or not row[key].strip():
-                raise ValueError(f'{key} must be a non-empty string')
-            if row[key] != row[key].strip():
-                raise ValueError(f'{key} has surrounding whitespace')
-        row = {field.name: row.get(field.name) for field in fields}
-        key = tuple(row[name] for name in keys)
-        if key in unique:
-            if unique[key] != row:
-                raise ValueError(f'Conflicting rows for identity {key!r}')
-            duplicates += 1
-        else:
-            unique[key] = row
-    ordered = [unique[key] for key in sorted(unique)]
-    # Validate field types without converting missing metadata to empty strings.
-    return pa.Table.from_pylist(ordered, schema=pa.schema(fields)), excluded, duplicates
+    stats = stats if stats is not None else dict(excluded=0, duplicates=0)
+    table = table.select([field.name for field in fields if field.name in table.column_names])
+    # Validate identities before sorting, so mixed-type invalid keys fail clearly.
+    for batch in table.select(list(keys)).to_batches(max_chunksize=8192):
+        for row in batch.to_pylist():
+            if not isinstance(row['arxiv_id'], str) or not row['arxiv_id'].strip():
+                raise ValueError('arxiv_id must be a non-empty string')
+            if exclude_missing_reference and row['ref_arxiv_id'] in (None, ''):
+                continue
+            for key in keys:
+                if not isinstance(row[key], str) or not row[key].strip():
+                    raise ValueError(f'{key} must be a non-empty string')
+                if row[key] != row[key].strip():
+                    raise ValueError(f'{key} has surrounding whitespace')
+    table = table.sort_by([(key, 'ascending') for key in keys])
+    previous_key = previous = None
+    for batch in table.to_batches(max_chunksize=2048):
+        kept = []
+        for row in batch.to_pylist():
+            if exclude_missing_reference and row['ref_arxiv_id'] in (None, ''):
+                stats['excluded'] += 1
+            else:
+                kept.append({field.name: row.get(field.name) for field in fields})
+        for row in pa.Table.from_pylist(kept, schema=pa.schema(fields)).to_pylist():
+            key = tuple(row[name] for name in keys)
+            if key == previous_key:
+                if row != previous:
+                    raise ValueError(f'Conflicting rows for identity {key!r}')
+                stats['duplicates'] += 1
+            else:
+                yield row
+            previous_key, previous = key, row
 
 
 @dataclass(frozen=True)
@@ -209,7 +223,10 @@ def _project(table, fields):
 
 
 def streaming_pool_fingerprint(bibtex, references):
-    """Match pool_fingerprint's canonical JSON without materializing its string."""
+    """Hash the canonical logical pool, including duplicate/drop/conflict rules.
+
+    The JSON encoding is unchanged for already-canonical release inputs.
+    """
     digest = hashlib.sha256()
     digest.update(b'{"entries":[')
     for index, (table, fields, keys) in enumerate((
@@ -218,15 +235,13 @@ def streaming_pool_fingerprint(bibtex, references):
     )):
         if index:
             digest.update(b'],"references":[')
-        table = _project(table, fields).sort_by([(key, 'ascending') for key in keys])
         first = True
-        for batch in table.to_batches(max_chunksize=2048):
-            for row in batch.to_pylist():
-                if not first:
-                    digest.update(b',')
-                first = False
-                digest.update(json.dumps(row, ensure_ascii=False, sort_keys=True,
-                                         separators=(',', ':')).encode('utf-8'))
+        for row in _canonical_rows(table, fields, keys, exclude_missing_reference=bool(index)):
+            if not first:
+                digest.update(b',')
+            first = False
+            digest.update(json.dumps(row, ensure_ascii=False, sort_keys=True,
+                                     separators=(',', ':')).encode('utf-8'))
     digest.update(b']}')
     return digest.hexdigest()
 

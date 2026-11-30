@@ -1,0 +1,50 @@
+{
+  "scope": "fresh exported working-tree snapshot; not a remote CI or newly committed Git checkout",
+  "base_commit": "f9922c4c6a95c0cc629bcbd202a2e1755bee2c3c",
+  "completed_at": "2026-11-30T07:52:37.372285+00:00",
+  "python": "3.14.5",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "pyarrow": "26.0.1",
+    "pytest": "9.2.0",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.9.1",
+    "lightgbm": "4.7.0",
+    "ipywidgets": "8.1.9"
+  },
+  "tests_returncode": 0,
+  "verifier_returncode": 0,
+  "code_sha256_normalization": "UTF-8 text normalized to LF; release input data uses raw byte SHA256.",
+  "working_tree_code_sha256": {
+    "notebooks/labeling_tool.ipynb": "36c8ec503055b9ef76454ea8a413da485825182158dfc8429f62acf4dc6cafe1",
+    "notebooks/requirements-labeling.txt": "07e3a2993cac4e3ad5195e6c0eac8ead8e4edad8a205d49deb1c73e33fce45ee",
+    "README.md": "3c36ba844554a138650bdfbe711dfa55502729def9b6d7b320d7c4c640139f0e",
+    "src/matching/__init__.py": "6f964bc246ccfb6c42a9c1d12035ffec811041f0cb9a2b4f31fbb17972ec9cdc",
+    "src/matching/auto_matcher.py": "ff4545345d3889494f7b8256a03650786a55cdfb6731061ddece145792418e1c",
+    "src/matching/candidate_pool.py": "5d5d5ce37ec3445a1ff0be5c4f398f5b4abf00a35bf72693a41e7a21a260e414",
+    "src/matching/features.py": "2ddf33c5c651641bce6245b6f8fcddc5f435b75d671bcd9dbdf74faaa986aa61",
+    "src/matching/groundtruth.py": "c9b50bbe8e8c5550b8e9949c571bd5251afb23a8e59ef967e2e6d947796b470b",
+    "src/matching/group_tools.py": "5411611447a874ae8852401e0eb51f4f9454e304a05e00c93d6bdbb7c0b14ccc",
+    "src/matching/labeling.py": "0cb1a85a7713f8678b9638f56e702282b0691634163690ea451dedfd72203770",
+    "src/matching/model.py": "74be12b502556d9c84652d840ceb95122ef92f018e00fcbb50f5dc65ecbceaec",
+    "tests/test_matching_auto_batches.py": "743b5f55837e9ebbd75d753360efde830ecf98cf7f2a210b096840e4e32c8e36",
+    "tests/test_matching_auto_matcher.py": "3f61824bfda8f0f3e398eb34f1b6048e38a55ab3dc3efb106aa710f1d60129ac",
+    "tests/test_matching_candidate_pool.py": "d7b73889de196a114d96554457f80f77c1206b2e454f002f8831a5e9adc49693",
+    "tests/test_matching_dataset_plan.py": "e317ff840f112fe1aecc012780ff880dfe1b30dfc964c8cf5aeb616468de3e1d",
+    "tests/test_matching_features.py": "e251ca7f671f0fa4e61f70c4a95dfd4b96a112afa604ec5d4a35679a287538c7",
+    "tests/test_matching_freeze_auto.py": "0f8d7c5678e847f0b2d70f94e10d96e0b625fe95cadde673a0286b5d1de2b96e",
+    "tests/test_matching_groundtruth.py": "20254056bf79988bdba2d3a6f7f05fa61e19fc1635d0a436de85e98f09b26ce1",
+    "tests/test_matching_group_groundtruth.py": "9e6aa5f596bbe2329f2261cd9275f7e04d7204e4f0d96e2cd645127eb8e97cf8",
+    "tests/test_matching_group_inputs.py": "d956479e03b25aedc7bb99d3ea5daed34f43abe0e5c9bf857e0010b720d8bf9f",
+    "tests/test_matching_handoff.py": "41da7208ea87392e13e577801dc5975c4b941c626d0c4e5b18de30373e6d702a",
+    "tests/test_matching_labeling.py": "0491ba23aca0da08b6513634286190028e599f958e0d25f624518a7cc53cc998",
+    "tests/test_matching_labeling_notebook.py": "47dbf03c41f03b3e672da8d5ed2c520452c11ec24e6e9dc16a16176f09cbd791",
+    "tests/test_matching_labeling_table.py": "7b6711bb3bbf9b52f582bad2d98823f71c976a583a51f1bb7a93e8a65f8a3e12",
+    "tests/test_matching_model.py": "4af2bbea36767f80c0e6e44c4f1cd62cb3877eea2f867f9e553676c74c809b48"
+  },
+  "candidate_pool_sha256": "954494bfe289ab4795eca847e9c83f1fe11fbafc9c9891467d96e06d7c50ecd3",
+  "limitations": [
+    "Full E2 model training/inference and E3/HF publication are outside this E1 acceptance run.",
+    "The 120-case auto QC packet is pending human review."
+  ]
+}
