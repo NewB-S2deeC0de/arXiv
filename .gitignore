@@ -9,3 +9,11 @@ __pycache__/
 docs/*
 
 scratch
+
+# Track only the E1 deliverable; other runtime data remains local.
+!runtime/
+runtime/*
+!runtime/matching/
+runtime/matching/*
+!runtime/matching/groundtruth.parquet
+!runtime/matching/e1_handoff/

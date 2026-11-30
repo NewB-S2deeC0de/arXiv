@@ -1,0 +1,5267 @@
+{
+  "schema_version": 2,
+  "scope": "personal_manual_only",
+  "corpus_complete": false,
+  "candidate_pool_sha256": "9c5822f87edfcb7b5bb3af6ed728c5c116f609af101723a34905471b22a56e46",
+  "seed": 42,
+  "member": "nhattan",
+  "reviewer": "NHATTAN",
+  "group_members": 4,
+  "selection_request": {
+    "seed": 42,
+    "publications": null,
+    "excluded_publications": []
+  },
+  "manual_assignments": [
+    {
+      "arxiv_id": "2505.08403",
+      "owner": "nhattan",
+      "label_status": "pending",
+      "citation_keys": [
+        "ref_38ea0136e7c76cf3a2ce56a75a2a7243872278a3e714e0ad9ec57bd37671e3e3",
+        "ref_835676dc74c078bd27b166dbed2b63fb45a777ea31296ac28d60a85fe09d184d",
+        "ref_224d05919514dec8bef6ae5a9a8c7085f01398b0202b471b6456aedb10f5b2f7",
+        "ref_48a8c27b74c28e490c67a8cf4e3b9303bec8dcd0ea01d34d88ae9f9c323e22b9",
+        "ref_f2371e6dc270d20091f81ba1b58f805df9828c192ae25b1fdeb0e0126849d778",
+        "ref_d32343bb5397cb6b87a6cbc3521e72c99c633844c7cccfce40c4b9e775b1330d",
+        "ref_f580623f20d922626cbaa9b43bf6bdb06d3187723b3595740b1e380f1d241f35",
+        "ref_677781e51ce8ade112cb3a570ecf6d2e4b10d6d934d5fb0b1aede0874fec651d",
+        "ref_187284c5e02d361d298d4df163ad7f1028ad61e0c0222d5e11fe97d7b485415b",
+        "ref_286b6d0f5a641c232de0840cd3c9537139c7d42d8db695432ea42338d5987b9d",
+        "ref_650d1917ea35e16e24e8645cda2eea729d951cae0f95d5a0dc3cef6217fc690e",
+        "ref_634285cde7693adef661a46a7a60c48a90bbb5185638c446669196ff632ffd5d",
+        "ref_e14c05abcc0b95fca30ef38bb1f0798bb7e39687d883e1302259b7e37b268e6b",
+        "ref_874c1323c4555852e40c6cd4a9cb2e341235a93192a5a8cd1151a21d0c1698de",
+        "ref_f9e1194128bc5cb4832e38926a71f0245f49517de36f8ed79882395a2c327eb5",
+        "ref_535c2c303f6005ae3c2f84f469c011812cac35ee240e5135de69d7249c5aadb6",
+        "ref_ff8c16bfaaf050cca4ff78aff330b241a7b7e5d703c353d2680b756ae4f6f2b0",
+        "ref_2f1554f8023a5325d16c2c47ec2cdfa2bdde2d47e05fb9899e46221fc467eeb8",
+        "ref_900c5b83ce1d4308b43be702f1b770d628345c11439e52f98d9d81a5050e19e2",
+        "ref_4247e4fa57b131a99bf83406989fdb04ffe4498d3e4deb32d507f4f142f5c2c0"
+      ],
+      "bibtex_entries": 71,
+      "candidate_references": 34
+    },
+    {
+      "arxiv_id": "2505.06284",
+      "owner": "nhattan",
+      "label_status": "pending",
+      "citation_keys": [
+        "ref_63a8f4b30cb553e9c10a4502c8ad05e7ecf09d1e06814e983ee7e3dd5df4d8ce",
+        "ref_b34a9daf7c42df0ba0e786fbc5b0cacd32ddba9e6bf89bb686b87cfe934c5b47",
+        "ref_0694f064bdaf047807fb0ec30728114972a31efc1c45d5e4286fa2806444d8e9",
+        "ref_9e3fb81fcaaa83e30e25f292d071259a68bfc81b402cb54858a189fa667b6c49",
+        "ref_577d077ebb01ea19033b263f7d9db2a009eb2f8c6af2152d2084faf091cfbf6c",
+        "ref_8b5dec26452ee5a63a300890c1fef90f4dda60ee8bbd060ea382aef2409884ed",
+        "ref_dc9631bd8efcd4f982d8f852d7c8c509d1406c8f6e80d2c6dcb87a75f64f051c",
+        "ref_65ef2259d912316eba6463c94dd99154ab665f9c95f436cc0e97efa8d6c42054",
+        "ref_34eb6f31820857d233f8dedf9ed3843348212ae0a7e82bc760eac8db4440e776",
+        "ref_826a8673a0ae90291658c2287dc76805231dfbd174de4edec5e7f0bc750291b3",
+        "ref_c4261baf7ea6b466fb1d2f7dd37e156e208b7f79b63b83b87ee4421947911f5d",
+        "ref_3b52e970cd2a65ac14a08483dd77cdae892d88334f53f58fe3e25595af81bda9",
+        "ref_aabc148ac37bbb405e7da935e9fc361e8bd32ffc9d0edc7aa6c74598cd581154",
+        "ref_08aa6d6fe7a5cb6d7b56a2b625435f5e4a20ae2b4fc0fb264856f15d9935d904",
+        "ref_0faa9a63572ad8ad6298c0c7bc18dbfc38ef7602d9d2d240f68d269a173df425",
+        "ref_5d358b848fcb7af441f990ec08519fec9d19b0fc592fa0369cc2cc1ed60bfff3",
+        "ref_fc0864c25380d3f9268dea8283d4f773c7b621fd717b529b2dab3c60800d3bcc",
+        "ref_22bfa2d966d5c84ca1c5860f1ac93ed35aa1429eac5b329a1938df141bea6f77",
+        "ref_5f7b53fa5c8b1fcf108849996c97d328bd73de9fb11b4ba4786de28711f37362",
+        "ref_48df9f86cb8bd0450328b975ba8f03ffdb4940d42fb19a1f016dabc8de88cf12"
+      ],
+      "bibtex_entries": 51,
+      "candidate_references": 36
+    },
+    {
+      "arxiv_id": "2505.05741",
+      "owner": "nhattan",
+      "label_status": "pending",
+      "citation_keys": [
+        "ref_12e4b13e55d19fc2020ed207f63bb60c40fcdcfd44e3d28088478a18693b8ac0",
+        "ref_b50475845f4d1854861a7578d57e404cec22aa3a1d6138032c1a564c6c5abedd",
+        "ref_bf65127f8906cc585a6ad6349b2e935016ee1c29b1390bee4959e3f5e8ac28c3",
+        "ref_53abb27dd686d1f6563f8bed245de406f6badb4741e99bc641d0ea07d0252375",
+        "ref_a75abaf53b79c146afedc6599abff740577d74ed0b0242f616b243a36dbad77a",
+        "ref_af9423dc3b3f11487eb38ddef5c91ce98bb6f8c01e4525f8d64973a085f51d12",
+        "ref_9eb5b9a08f4643ebf27fb0d6c2e2a43fc96d6dd2163de82cac505ea31b4dbcad",
+        "ref_3b720a45ee2789a1fb631028208bc9385abb1e7dbb56a9614c441468dfe04505",
+        "ref_5d19b2857f6e4fde8b6cf33f1d1bb70aa2d62fecb009ee47c1324a0c72c0bdb0",
+        "ref_00ff8d3338d5bb219b64715d618cfe668f6314418f1f654a217d0b782cd100fb",
+        "ref_0e34c88e29bda54732a2ee649677699924e3fbb30166f4df009a91122790721e",
+        "ref_8a2d028e7dce07c2b48b12d7bb934025edc4b91831d93b642bc94dc17c6f1584",
+        "ref_03f59ffa358c2c2066b535b2dcf96d7fc593a286646b5c30a596d58acc1bd9e9",
+        "ref_3a9079d27f6801eb935c609b6ec83614bede60522657927b36aebdef955fe897",
+        "ref_2082b70fc62489a761ddd6bdce579df31479f8bfd6f47cab39e3d5ffea9e1061",
+        "ref_e1969ccc3bd4d2d1a9abe137165477ec115d7f3976a63b7eece23b8f6b5cecca",
+        "ref_722c8041b1b3f8594b69fe716844b201a6d81b6a182cc1a7ad127e2834dbb217",
+        "ref_069e9a4afbafa5bc2e7f82274b3a0a52e2e9aa171826f22acc7d0036a744febf",
+        "ref_0a39aafb0017b21878c9ca393462a2eeb87d511f8f12ea748a1f0dc17e09464f",
+        "ref_2f3f119d52d68965e0f570835ed3151dfda9ef888f86fea225ebfc4c3652e593"
+      ],
+      "bibtex_entries": 45,
+      "candidate_references": 35
+    },
+    {
+      "arxiv_id": "2505.06649",
+      "owner": "nhattan",
+      "label_status": "pending",
+      "citation_keys": [
+        "ref_25632e86bbb9e3725d7c56069e33f234ad1d31ba023e898e3bbcfb1074e2caf3",
+        "ref_030936ae31ca60936d05439dcf1e2bbb768be82eb4cafd229ad8c4229ae787b1",
+        "ref_1cbd32b2d388ea9f22f36f5e7cbb8eff089c690b2f32ad5c8278f2c8c264f681",
+        "ref_98fcb6f1bb7595ef206500ccb7b9709aab75651ede7c3a597cf4338b3c406e2f",
+        "ref_277f356a4b3c6027cc7ac469b853989b62d0e16f6859c6ac1590dbd57c4cf3ca",
+        "ref_3914bdfb3052837e75f31eb1021e64260e992b41a09add7195d8c889b315127a",
+        "ref_757c726cfcc74ca52f37fafcc14a7c5b306d7f8df4ffb68c165c19687feaeb8a",
+        "ref_47ba6aa5403a9fea45e3ea1ed8a038b063dd489204272b6c91de70b402ac0c92",
+        "ref_7be18f0af71f9f8ea623d9b5b92423c7cdece6890d2045924f361f20eea5fcfd",
+        "ref_14a352df4796faaf918fa45ece7d706cc21f7452dc77b19395086d8ffad469ad",
+        "ref_13a4968c0c8b543ec38a21f66a77f91511f422ff903186c8a730bc419211f49b",
+        "ref_969acf20c22aad4fdd2a51d7b3ecfaa869d1892e4617e214259f2da1d1d9fe7e",
+        "ref_a0141c00a154ca2e1698d380f44db0ff69db7936f91ea5dcc78898ddab67fc99",
+        "ref_affc8980e49963706c107284678b34aebb76a1a110cbc4b283fe0db86e74c8e8",
+        "ref_d0d55f8b0c7c0b19127500afff0f74a7d489d21cbb29a0fd06cce7901b7f9684",
+        "ref_c63083139f9b249911b0c98133197a0ff3ecea9a021c675e31d49ada555a488d",
+        "ref_40a183ab3fe4b8aa2e291d2df4365784601423cb513960f16574ab9e6c66a198",
+        "ref_051a298bc782abf8a45608b7d03e9e4dd84eaae1fc549ec5f3bb08e3231f3e87",
+        "ref_eb55743a330d2c993a6e84b79974a6219bbd1852fec7b0f2d78f3ad88f6ac62f",
+        "ref_040acc985a4aa27df7e58a09a74c4bbc910c9ab4ae7c9cf06777d612b5d1e968"
+      ],
+      "bibtex_entries": 36,
+      "candidate_references": 3
+    },
+    {
+      "arxiv_id": "2505.06154",
+      "owner": "nhattan",
+      "label_status": "pending",
+      "citation_keys": [
+        "ref_04468ce699b539595e9bda990aef2682fd74f59c66fd982a814fcc625171a691",
+        "ref_6903ba414eb8228ed19d13ccf5fbb6fd99e37a0d565fa7e9a8405481971393ad",
+        "ref_d2fe875d5c0a71fe8ff2560aaa0ccf5b15de1469531c24ab9b34286788aa35e7",
+        "ref_77c550edc2908d6173758256709e09cdf56f48ccd6b5dbed5d11da72798b8d7c",
+        "ref_e9730d4d9bfb7c301504fd20ce49bffb0f488b8da95238df75cf05ad2740c132",
+        "ref_88187d8079da9846c367e12b1c583c754798d6d7dbf171565cd127fdb3ab49c6",
+        "ref_77d44e211585c15e064494720afc76fdf8a531c39fd2258cc322b7b6159612ac",
+        "ref_aa7ceaa055fd5dcda982c7bda59822ba7ed82695ae2fae6312225ff272e32820",
+        "ref_2816ff8f1a32bd6daf78f4d6aea9e3fe023251b3b7448f82a3850bc85aed2345",
+        "ref_1a0d43a8b8ad7bae7fad26fc6f47e1d10328aa52cd32bae1cfe292b3da096a9b",
+        "ref_f81708f266a59f012b6b4510dfc66a237516857b839195371b96c8e11ab574a0",
+        "ref_028fc66322ddd24f7efd346dcbf270dde19596d338871ca9e523d147e85fed05",
+        "ref_34c095e097995318c7c73ffd5dcbb51af5226cafdb86966c9adecdc0758baf14",
+        "ref_be1655963ab31f86f74713155f390d500cdccceb30b383b21c3b846cb5f79c24",
+        "ref_3044342691534ec90052a7ceaab99d6d2a40c0798666d63c2d4ba280b5291ba5",
+        "ref_f03cdc8e6959e60d7a253fe493d6bbccee31099361bf3f35732bb58d745c31b2",
+        "ref_d708646a90a16c5949738e7d1161c5e5a057d191fc2c536639f13fc6ed6e38dc",
+        "ref_1e1d64cf5257d7017852978d264fe4c0e116a334b856ec41c3e1ec1981279024",
+        "ref_62e54cb00505314bfeb9cae8d69fa0d971eff801608282582163c9b7398e54da",
+        "ref_6e1b7cc5d76099c7e4b11789b39a92f5950d0c81f143d9fdce1b94d58b19aad2"
+      ],
+      "bibtex_entries": 82,
+      "candidate_references": 79
+    }
+  ],
+  "exclusions": [
+    {
+      "arxiv_id": "2505.05673",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05674",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05675",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05690",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05697",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05704",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05712",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05717",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05718",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05724",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05725",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05737",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05742",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05774",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05779",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05780",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05785",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05788",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05789",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05791",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05794",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05796",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05807",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05821",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05824",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05830",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05831",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05844",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05857",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05863",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05878",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05884",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05886",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05897",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05899",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05900",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05905",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05912",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05915",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05919",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05923",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05933",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05938",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05945",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05947",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05949",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05956",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05963",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05967",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05972",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05974",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05975",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.05991",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06005",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06006",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06011",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06024",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06031",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06034",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06037",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06040",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06041",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06045",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06047",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06053",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06056",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06084",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06085",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06089",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06093",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06104",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06109",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06113",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06127",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06130",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06136",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06142",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06150",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06156",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06165",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06172",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06181",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06188",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06214",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06230",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06232",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06235",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06242",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06246",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06248",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06254",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06260",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06270",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06277",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06295",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06309",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06313",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06314",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06320",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06324",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06329",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06340",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06344",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06346",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06349",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06360",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06361",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06380",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06383",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06387",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06390",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06410",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06412",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06414",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06418",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06419",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06421",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06423",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06424",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06432",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06434",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06439",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06449",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06460",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06462",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06475",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06478",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06486",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06503",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06516",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06522",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06526",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06533",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06534",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06539",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06541",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06555",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06562",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06564",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06568",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06570",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06571",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06577",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06578",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06582",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06587",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06589",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06591",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06609",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06611",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06618",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06623",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06632",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06634",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06645",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06648",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06656",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06664",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06669",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06673",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06681",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06686",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06687",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06703",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06705",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06709",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06714",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06724",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06728",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06729",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06730",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06733",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06752",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06755",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06758",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06760",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06780",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06781",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06784",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06789",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06791",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06809",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06816",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06818",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06820",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06825",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06826",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06836",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06841",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06849",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06853",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06868",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06872",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06893",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06894",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06915",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06922",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06930",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06933",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06942",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06946",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06950",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06952",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06956",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06957",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06961",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06965",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06969",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06971",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06973",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06991",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.06994",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07000",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07002",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07006",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07009",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07018",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07032",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07034",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07035",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07045",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07046",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07048",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07049",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07051",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07053",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07059",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07062",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07075",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07076",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07079",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07088",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07092",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07093",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07097",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07098",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07099",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07101",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07111",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07113",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07114",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07124",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07131",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07136",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07137",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07138",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07156",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07173",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07174",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07178",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07184",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07195",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07196",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07200",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07202",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07205",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07210",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07217",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07223",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07224",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07244",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07252",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07267",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07268",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07283",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07285",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07288",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07291",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07292",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07295",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07311",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07324",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07330",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07332",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07340",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07348",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07353",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07355",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07356",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07368",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07370",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07381",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07383",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07401",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07403",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07406",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07418",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07433",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07434",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07436",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07438",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07440",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07441",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07444",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07447",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07456",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07463",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07466",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07471",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07483",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07491",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07493",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07499",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07501",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07506",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07509",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07514",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07515",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07516",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07520",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07528",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07531",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07535",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07542",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07550",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07551",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07555",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07559",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07561",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07564",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07568",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07570",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07572",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07581",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07582",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07586",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07588",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07599",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07602",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07604",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07605",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07607",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07613",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07625",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07627",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07628",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07629",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07634",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07644",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07656",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07663",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07673",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07684",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07689",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07693",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07695",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07698",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07699",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07700",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07721",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07723",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07729",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07746",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07758",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07763",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07766",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07788",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07797",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07798",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07810",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07822",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07836",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07837",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07840",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07847",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07867",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07877",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07878",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07881",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07883",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07894",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07909",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07918",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07919",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07922",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07925",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07926",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07935",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07939",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07944",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07952",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07954",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07957",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07958",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07959",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07960",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07978",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.07986",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08001",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08007",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08010",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08015",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08024",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08036",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08046",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08049",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08050",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08051",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08057",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08075",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08076",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08099",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08100",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08101",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08105",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08106",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08112",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08114",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08115",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08131",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08147",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08161",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08169",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08177",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08178",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08185",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08191",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08192",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08203",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08217",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08219",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08223",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08224",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08229",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08234",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08242",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08245",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08247",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08257",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08265",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08267",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08271",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08282",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08286",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08295",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08298",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08301",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08315",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08326",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08328",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08329",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08331",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08332",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08333",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08335",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08339",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08342",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08355",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08363",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08372",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08377",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08378",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08384",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08390",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08397",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08399",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08401",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08404",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08407",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08420",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08427",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08428",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08433",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08439",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08449",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08456",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08458",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08465",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08467",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08473",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08477",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08486",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08487",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08488",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08494",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08499",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08500",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08503",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08505",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08513",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08515",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08551",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08552",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08562",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08567",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08595",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08611",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08654",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08663",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08667",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08673",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08687",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08700",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08713",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08719",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08726",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08729",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08737",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08738",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08742",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08744",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08745",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08751",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08754",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08762",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08764",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08766",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08772",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08773",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08774",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08780",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08788",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08789",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08795",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08805",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08819",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08820",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08827",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08830",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08836",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08844",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08853",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08854",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08859",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08867",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08877",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08879",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08891",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08897",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08903",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08907",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08911",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08917",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08921",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08932",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08933",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08935",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08940",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08951",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08953",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08954",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08958",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08964",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08967",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08976",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.08980",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09007",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09012",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09018",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09031",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09032",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09043",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09044",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09046",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09047",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09049",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09051",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09060",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09069",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09072",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09077",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09089",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09097",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09102",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09107",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09135",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09137",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09141",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09148",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09150",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09155",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09163",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09169",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09172",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09177",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09181",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09185",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09187",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09200",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09206",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09212",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09217",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09218",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09230",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09238",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09239",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09241",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09247",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09248",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09259",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09267",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09268",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09269",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09283",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09293",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09295",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09296",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09299",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09300",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09317",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09322",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09324",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09327",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09332",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09337",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09345",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09349",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09359",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09369",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09376",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09377",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09381",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09386",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09387",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09394",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09400",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09403",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09405",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09408",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09423",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09424",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09429",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09437",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09440",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09445",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09447",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09448",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09455",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09459",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09464",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09471",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09482",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09484",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09489",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09506",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09508",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09509",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09511",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09514",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09531",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09533",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09534",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09538",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09541",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09542",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09549",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09553",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09566",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09567",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09568",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09575",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09580",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09588",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09593",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09616",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09617",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09626",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09631",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09634",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09635",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09636",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09637",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09641",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09642",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09644",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09648",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09649",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09651",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09659",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09667",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09669",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09672",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09676",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09679",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09681",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09688",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09703",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09706",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09711",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09713",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09736",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09746",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09769",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09778",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09788",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09794",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09797",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09798",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09804",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09807",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09809",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09810",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09812",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09819",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09834",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09837",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09866",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09870",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09874",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09878",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09889",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09890",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09893",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09896",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09897",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09898",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09916",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09920",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09951",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09955",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09956",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09961",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09962",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09964",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09966",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09967",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09980",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09984",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09988",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.09994",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10003",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10028",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10032",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10036",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10037",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10038",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10040",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10053",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10061",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10069",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10070",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10071",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10073",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10076",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10084",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10093",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10094",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10096",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10100",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10101",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10103",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10106",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10107",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10119",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10126",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10127",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10131",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10135",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10142",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10145",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10151",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10160",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10165",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10173",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10175",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10178",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10183",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10190",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10193",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10200",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10203",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10206",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10217",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10218",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10224",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10226",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10228",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10232",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10234",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10237",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10243",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10248",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10252",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10259",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10275",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10279",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10284",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10286",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10290",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10293",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10301",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10304",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10312",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10328",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10330",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10337",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10346",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10358",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10362",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10368",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10372",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10382",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10387",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10388",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10396",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10404",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10411",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10416",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10431",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10437",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10439",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10442",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10470",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10484",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10501",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10509",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10512",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10514",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10517",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10524",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10528",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10529",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10533",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10544",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10559",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10573",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10583",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10587",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10590",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10596",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10610",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10611",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10612",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10614",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10616",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10620",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10627",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10628",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10635",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10636",
+      "reasons": [
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10650",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10656",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10658",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10659",
+      "reasons": [
+        "fewer_than_20_entries",
+        "no_arxiv_candidates"
+      ]
+    },
+    {
+      "arxiv_id": "2505.10664",
+      "reasons": [
+        "fewer_than_20_entries"
+      ]
+    }
+  ],
+  "quality_artifacts": {
+    "checkpoint": false,
+    "reference_snapshots": false
+  },
+  "warnings": [
+    "Chưa kiểm tra chất lượng/độ đầy đủ M2 vì không cung cấp checkpoint",
+    "Chưa xác minh snapshot references; candidate rỗng/thiếu không phải nhãn âm",
+    "Lựa chọn tạm dựa trên bảng hiện có; chưa thay nghiệm thu dữ liệu"
+  ],
+  "outstanding": [
+    "human_labels",
+    "group_publication_overlap_check",
+    "group_quota_and_partition"
+  ]
+}

@@ -1,0 +1,74 @@
+[
+  {
+    "source_member": "Hieu",
+    "filename": "hieu.parquet",
+    "labels": 100,
+    "publications": [
+      "2411.18973",
+      "2411.19908",
+      "2412.00333",
+      "2412.01023",
+      "2412.02827"
+    ],
+    "source_pool_sha256": "a442af4fecfba32484391e0e824f6f043eec472b97ac58475d98a8d54047e828",
+    "group_pool_sha256": "954494bfe289ab4795eca847e9c83f1fe11fbafc9c9891467d96e06d7c50ecd3",
+    "original_sha256": "832f7fd419db3f355c2e2e78f4f19fb6261f98fa6c7eae1076f2c18b8e09a205",
+    "original_plan_sha256": "3d37f6bed0a1865c59b8ab77bdc3cbf842b5af9c4f837c2056a5d307ebec46ec",
+    "rows_preserved": true,
+    "reviewer_and_timestamp_preserved": true
+  },
+  {
+    "source_member": "Tan",
+    "filename": "nhattan.parquet",
+    "labels": 100,
+    "publications": [
+      "2505.05741",
+      "2505.06154",
+      "2505.06284",
+      "2505.06649",
+      "2505.08403"
+    ],
+    "source_pool_sha256": "9c5822f87edfcb7b5bb3af6ed728c5c116f609af101723a34905471b22a56e46",
+    "group_pool_sha256": "954494bfe289ab4795eca847e9c83f1fe11fbafc9c9891467d96e06d7c50ecd3",
+    "original_sha256": "37e899081c9db1db72115e6a9b56c383b9e143775a155a6285b1855f3dd9e02b",
+    "original_plan_sha256": "4faca0be89b2db11816b1ad4d403bfba734cf0ba9704dffcb444fa209a5d6182",
+    "rows_preserved": true,
+    "reviewer_and_timestamp_preserved": true
+  },
+  {
+    "source_member": "kien",
+    "filename": "bui_tan_kien.parquet",
+    "labels": 100,
+    "publications": [
+      "2410.23803",
+      "2411.00561",
+      "2411.02499",
+      "2411.03489",
+      "2411.03601"
+    ],
+    "source_pool_sha256": "203c21144ba3803e39564a47871d5dd64e851fd0f43789886c0e84c64fd249e6",
+    "group_pool_sha256": "954494bfe289ab4795eca847e9c83f1fe11fbafc9c9891467d96e06d7c50ecd3",
+    "original_sha256": "5d82e0bf0af983931ed749605d88a40b3bedd9ea16cbd886a1c4df34599feb4c",
+    "original_plan_sha256": "9d7310747205bc72ee30a8706024078eca2cc12e6ddba0072e78a358c71ebd3b",
+    "rows_preserved": true,
+    "reviewer_and_timestamp_preserved": true
+  },
+  {
+    "source_member": "theanh",
+    "filename": "theanh.parquet",
+    "labels": 100,
+    "publications": [
+      "2504.03260",
+      "2504.03475",
+      "2504.03584",
+      "2504.04141",
+      "2504.04700"
+    ],
+    "source_pool_sha256": "fc56fc97d5c92924cd6095c5bc7ba4c2ccf56ee489b1ae021dc1129eecf066fe",
+    "group_pool_sha256": "954494bfe289ab4795eca847e9c83f1fe11fbafc9c9891467d96e06d7c50ecd3",
+    "original_sha256": "166afd868fd3706bdaf8b0eca986b103abed1e95abccc789620af7e59ee0aee0",
+    "original_plan_sha256": "e38cb9863e862aabd5e6c3cf95b5400a75a7d632bf7ffa349b5b4ac848bea5a7",
+    "rows_preserved": true,
+    "reviewer_and_timestamp_preserved": true
+  }
+]

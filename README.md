@@ -462,3 +462,118 @@ Chạy test offline của E2:
 ```bash
 python -m pytest -q tests/test_matching_features.py tests/test_matching_model.py
 ```
+
+## Milestone 3 · E1 Ground Truth & Heuristic Matcher
+
+Bản bàn giao E1 dùng corpus 20.000 publication của 4 thành viên. Có 400 nhãn
+manual trên 20 publication và 595.650 nhãn heuristic trên 9.175 publication
+khác nhau, tổng cộng 596.050 dòng. Quyết định, tên reviewer và thời gian của
+nhãn manual gốc được giữ nguyên. Nhóm áp dụng quota cho 4 thành viên:
+
+| Tập | Publication manual | Publication auto | Entry |
+| --- | ---: | ---: | ---: |
+| train | 12 | 9.167 | 595.494 |
+| valid | 4 | 4 | 280 |
+| test | 4 | 4 | 276 |
+
+Chia theo publication bằng seed 42; một publication chỉ thuộc một tập.
+Issue cũ ghi ví dụ nhóm 3 người, cần đối chiếu quota 4 người khi nghiệm thu.
+
+### File bàn giao
+
+```text
+runtime/matching/
+├── groundtruth.parquet
+└── e1_handoff/
+    ├── publication_split.parquet
+    ├── label_audit.parquet
+    ├── validation_report.json
+    ├── manual_migration_receipts.json
+    ├── manifest.json
+    ├── _SUCCESS
+    ├── manual/                  # 4 file nhãn Parquet gốc
+    └── plans/                   # 4 kế hoạch JSON tương ứng
+```
+
+`groundtruth.parquet` có đúng bốn cột `arxiv_id`, `citation_key`,
+`groundtruth_arxiv_id`, `partition`. Target null biểu diễn không có match
+trong tập reference ứng viên của publication. `label_audit.parquet` lưu nguồn
+nhãn và reviewer; source path trong audit là dấu vết lần chạy gốc, không phải
+đường dẫn cấu hình bắt buộc của máy nhận. Manifest lưu checksum để kiểm tra
+khi bàn giao. Các bảng M1/M2 đầy đủ lấy từ [Drive dữ liệu nhóm](https://drive.google.com/drive/folders/1n-LCjKMnr0616VMHGKhaLy9IW2yHFqOB),
+không được sao chép vào Git cùng bộ nhãn này.
+
+Chỉ các file bàn giao trên được mở ngoại lệ trong `.gitignore`; output model,
+candidate pairs, cache và các lần chạy thử vẫn bị bỏ qua.
+`.gitattributes` giữ nguyên byte của bộ dữ liệu bàn giao, tránh đổi LF/CRLF
+làm sai checksum khi clone trên Windows hoặc Linux.
+
+### Cài đặt và kiểm tra
+
+Từ thư mục gốc repo:
+
+```bash
+python -m pip install -r notebooks/requirements-labeling.txt
+PYTHONPATH=src python -m matching.groundtruth verify-handoff --verify runtime/matching
+python -m pytest -q tests/test_matching_*.py
+```
+
+PowerShell đặt biến môi trường bằng `$env:PYTHONPATH = 'src'`, rồi chạy
+`python -m matching.groundtruth verify-handoff --verify runtime/matching`. Lệnh kiểm tra checksum,
+schema, số dòng, phân chia publication, quota valid/test và quyết định manual
+so với nhãn gốc. E2 dùng trực tiếp `runtime/matching/groundtruth.parquet` như
+lệnh `matching.model` ở phần trên; vẫn cần cung cấp các bảng M1/M2 tương ứng.
+
+### Tạo candidate pool và gán nhãn
+
+`src/matching/candidate_pool.py` đọc BibTeX M2 và references M1, tạo toàn bộ
+cặp m × n trong từng publication. Entry không có ứng viên vẫn được giữ.
+
+Mở `notebooks/labeling_tool.ipynb`, chạy Cell 1 chuẩn bị công cụ, Cell 2 mở
+biểu mẫu, Cell 3 thao tác gán nhãn và Cell 4 kết thúc/bàn giao. Các path dữ
+liệu để trống cho người dùng tự điền. Nhãn được lưu ngay sau khi chọn;
+tiếp tục nhãn cũ phải dùng cùng kế hoạch và snapshot. Notebook Colab mặc định
+lấy source nhánh `M3_E1`; nhánh đó phải chứa phiên bản E1 tương ứng trước
+khi phân phối notebook. Local dùng source trong repo hiện tại.
+
+CLI auto cho dữ liệu riêng, không cần thêm cell auto vào notebook manual:
+
+```bash
+PYTHONPATH=src python -m matching.auto_matcher --bibtex /path/to/bibtex.parquet --references /path/to/references.parquet --out runtime/auto_new --batch-publications 100 --workers 4
+```
+
+Thêm `--resume` với nguyên input, policy và cấu hình để tiếp tục các lô đã
+hoàn thành. `auto_matcher.py` chứa cả quy tắc matching và điều phối lô.
+DOI hợp lệ trùng nhau cho match. Nếu thiếu DOI, matcher
+so tiêu đề bằng SequenceMatcher trên token đã chuẩn hóa/sắp xếp, ngưỡng
+0,85 và có ít nhất một họ tác giả trùng. Nhiều ứng viên đạt hoặc bằng chứng
+DOI mâu thuẫn đủ mạnh được giữ để review. Đây là policy
+`doi_or_title_surname_v2`, không phải phép tính RapidFuzz token-sort của E2.
+
+E1 được tổ chức thành năm module, bên cạnh hai module E2 có sẵn:
+
+| Module E1 | Chức năng |
+| --- | --- |
+| `candidate_pool.py` | Tạo ứng viên, kiểm tra định danh và fingerprint snapshot. |
+| `labeling.py` | Kế hoạch lấy mẫu, lưu nhãn, CLI, bảng gán nhãn và biểu mẫu notebook. |
+| `auto_matcher.py` | Heuristic matcher, xử lý theo lô và resume. |
+| `groundtruth.py` | Hợp nhất nhãn, chuyển đổi corpus nhóm, chia tập và kiểm tra bàn giao. |
+| `group_tools.py` | Ghép đầu vào nhiều thành viên và đóng băng tập auto. |
+
+Các lệnh phụ dùng cùng năm module này:
+
+```bash
+PYTHONPATH=src python -m matching.labeling plan --help
+PYTHONPATH=src python -m matching.group_tools inputs --help
+PYTHONPATH=src python -m matching.group_tools freeze --help
+PYTHONPATH=src python -m matching.groundtruth group --help
+```
+
+Không cần các module trung gian riêng cho notebook, bảng, batch hay handoff.
+Các công cụ xử lý nhóm yêu cầu đầu
+vào và bằng chứng của lần chạy gốc; bộ bàn giao không kèm toàn bộ runtime.
+Không bỏ kiểm tra fingerprint hoặc tự đổi entry thiếu dữ liệu thành no-match.
+
+Auto là nhãn heuristic (silver), không phải xác nhận thủ công toàn corpus.
+Tập 9.175 bài được lọc theo chất lượng và kết quả matcher, nên không dùng
+tỉ lệ đúng trên tập đó làm ước lượng không thiên lệch cho toàn bộ 20.000 bài.

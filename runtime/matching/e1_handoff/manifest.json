@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "status": "ready",
+  "members": 4,
+  "seed": 42,
+  "candidate_pool_sha256": "954494bfe289ab4795eca847e9c83f1fe11fbafc9c9891467d96e06d7c50ecd3",
+  "publication_population": 20000,
+  "manual_publications": 20,
+  "manual_entries": 400,
+  "auto_publications": 9175,
+  "auto_entries": 595650,
+  "groundtruth_rows": 596050,
+  "partition_publications": {
+    "train": {
+      "auto": 9167,
+      "manual": 12
+    },
+    "valid": {
+      "auto": 4,
+      "manual": 4
+    },
+    "test": {
+      "auto": 4,
+      "manual": 4
+    }
+  },
+  "partition_entries": {
+    "train": 595494,
+    "test": 276,
+    "valid": 280
+  },
+  "scope": "M3 E1 portable handoff",
+  "group_quota": "4 members: 20 manual publications, >=400 entries; valid and test each 4 manual + 4 auto",
+  "input_tables_included": false,
+  "input_tables_location": "https://drive.google.com/drive/folders/1n-LCjKMnr0616VMHGKhaLy9IW2yHFqOB",
+  "original_manual_decisions_preserved": true,
+  "auto_label_policy": {
+    "name": "doi_or_title_surname_v2",
+    "title_threshold": 0.85,
+    "doi_enrichment_included": false
+  },
+  "limitations": [
+    "Auto labels are heuristic silver labels; selection is outcome dependent.",
+    "Full M1/M2 tables are external inputs, not part of this Git handoff."
+  ],
+  "artifact_checksums": {
+    "e1_handoff/label_audit.parquet": "1459d837a1c93587443b34db0ffaee4310d03f82294dd5484a3a32b66a621b6f",
+    "e1_handoff/manual/bui_tan_kien.parquet": "5d82e0bf0af983931ed749605d88a40b3bedd9ea16cbd886a1c4df34599feb4c",
+    "e1_handoff/manual/hieu.parquet": "832f7fd419db3f355c2e2e78f4f19fb6261f98fa6c7eae1076f2c18b8e09a205",
+    "e1_handoff/manual/nhattan.parquet": "37e899081c9db1db72115e6a9b56c383b9e143775a155a6285b1855f3dd9e02b",
+    "e1_handoff/manual/theanh.parquet": "166afd868fd3706bdaf8b0eca986b103abed1e95abccc789620af7e59ee0aee0",
+    "e1_handoff/manual_migration_receipts.json": "b5ee9668c24ff65010f792a74dfa9cbd1814fe2d44ead04c58c17c638ffec6c7",
+    "e1_handoff/plans/bui_tan_kien.json": "9d7310747205bc72ee30a8706024078eca2cc12e6ddba0072e78a358c71ebd3b",
+    "e1_handoff/plans/hieu.json": "3d37f6bed0a1865c59b8ab77bdc3cbf842b5af9c4f837c2056a5d307ebec46ec",
+    "e1_handoff/plans/nhattan.json": "4faca0be89b2db11816b1ad4d403bfba734cf0ba9704dffcb444fa209a5d6182",
+    "e1_handoff/plans/theanh.json": "e38cb9863e862aabd5e6c3cf95b5400a75a7d632bf7ffa349b5b4ac848bea5a7",
+    "e1_handoff/publication_split.parquet": "bfe1bc21d0f6faed6e0e4cf90ea7a8ee481b7c33f0779b418400c6678d85b525",
+    "e1_handoff/validation_report.json": "5ba9f765d22bec6e90a7d92886a42b3839e28af85f0852fb0bb92ff9249d4718",
+    "groundtruth.parquet": "5741e883e8e87df12e5f6a3d500d0310374ab19310f46a944d7dc848f51449e9"
+  }
+}

@@ -1,0 +1,73 @@
+import json
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from matching.auto_matcher import run_batched_auto
+from matching.auto_matcher import write_auto_labels
+from matching.candidate_pool import build_candidate_pool
+
+
+def inputs(tmp_path):
+    bib = pa.Table.from_pylist([
+        dict(arxiv_id='p1', citation_key='a', title='A matching title', authors=['Smith, A']),
+        dict(arxiv_id='p2', citation_key='b', title='Other matching title', authors=['Jones, B']),
+        dict(arxiv_id='p3', citation_key='c', title='No corresponding work', authors=['Chan, C']),
+    ])
+    refs = pa.Table.from_pylist([
+        dict(arxiv_id='p1', ref_arxiv_id='r1', ref_title='A matching title', ref_authors=['A Smith']),
+        dict(arxiv_id='p2', ref_arxiv_id='r2', ref_title='Other matching title', ref_authors=['B Jones']),
+        dict(arxiv_id='p2', ref_arxiv_id='r3', ref_title='Other matching title', ref_authors=['B Jones']),
+    ])
+    b=tmp_path/'bib.parquet';r=tmp_path/'refs.parquet'
+    pq.write_table(bib,b);pq.write_table(refs,r)
+    return b,r
+
+
+def ordered(rows, key):
+    return sorted(rows,key=lambda r:tuple(r[k] for k in key))
+
+
+def test_batch_predictions_evidence_and_fingerprint_equal_original_matcher(tmp_path):
+    b,r=inputs(tmp_path)
+    direct=tmp_path/'direct';batched=tmp_path/'batched'
+    original=write_auto_labels(build_candidate_pool(b,r),direct)
+    report=run_batched_auto(b,r,batched,batch_publications=1,workers=2,log=lambda _:None)
+    assert report['counts']==original['counts']
+    assert report['candidate_pool_sha256']==original['candidate_pool_sha256']
+    for name,keys in [('auto_labels',['arxiv_id','citation_key']),
+                      ('pair_evidence',['arxiv_id','citation_key','ref_arxiv_id'])]:
+        assert ordered(pq.read_table(batched/f'{name}.parquet').to_pylist(),keys)==ordered(
+            pq.read_table(direct/f'{name}.parquet').to_pylist(),keys)
+    queue=pq.read_table(batched/'review_queue.parquet').to_pylist()
+    assert len(queue)==1 and queue[0]['arxiv_id']=='p2'
+    assert (batched/'_SUCCESS').is_file()
+    with pytest.raises(FileExistsError):
+        run_batched_auto(b,r,batched,batch_publications=1)
+
+
+def test_resume_reuses_finished_batches_and_rejects_changed_inputs(tmp_path):
+    b,r=inputs(tmp_path);out=tmp_path/'run'
+    report=run_batched_auto(b,r,out,batch_publications=2,workers=1,log=lambda _:None)
+    parts={p:p.stat().st_mtime_ns for p in (out/'_batches').rglob('auto_labels.parquet')}
+    (out/'_SUCCESS').unlink()
+    resumed=run_batched_auto(b,r,out,batch_publications=2,workers=1,resume=True,log=lambda _:None)
+    assert resumed['counts']==report['counts']
+    assert all(p.stat().st_mtime_ns==stamp for p,stamp in parts.items())
+    assert run_batched_auto(b,r,out,batch_publications=2,resume=True,log=lambda _:None)['counts']==report['counts']
+    with pytest.raises(ValueError,match='changed'):
+        run_batched_auto(b,r,out,batch_publications=1,resume=True,log=lambda _:None)
+    pq.write_table(pq.read_table(r).slice(0,1),r)
+    with pytest.raises(ValueError,match='changed'):
+        run_batched_auto(b,r,out,batch_publications=2,resume=True,log=lambda _:None)
+
+
+def test_explicit_exclusion_and_corrupt_completed_output(tmp_path):
+    b,r=inputs(tmp_path);out=tmp_path/'run'
+    report=run_batched_auto(b,r,out,batch_publications=1,excluded_publications=['p1'],log=lambda _:None)
+    assert report['publications']==['p2','p3']
+    path=out/'auto_labels.parquet'
+    path.write_bytes(b'corrupted')
+    with pytest.raises(ValueError,match='checksum mismatch'):
+        run_batched_auto(b,r,out,batch_publications=1,excluded_publications=['p1'],resume=True,log=lambda _:None)
