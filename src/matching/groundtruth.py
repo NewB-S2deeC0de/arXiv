@@ -491,8 +491,10 @@ def export_group_groundtruth(freeze, output, *, evidence_review=None, exact_reco
     expected_manual = set(_json(corpus / 'manual_publications.json')['publications'])
     if set(owners) != expected_manual:
         raise ValueError('Manual publication set differs from frozen assignment')
-    cases = list(evidence_cases or [])
-    if evidence_review is not None:
+    # A saved invocation may still contain evidence paths from a previous run.
+    # With no holds, they are irrelevant: do not even open those files.
+    cases = list(evidence_cases or []) if holds else []
+    if holds and evidence_review is not None:
         if cases or not all((exact_recovery, evidence_source_root)):
             raise ValueError('Use either complete legacy evidence paths or evidence_cases')
         review = _json(Path(evidence_review))

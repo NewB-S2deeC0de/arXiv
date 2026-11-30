@@ -209,3 +209,9 @@ def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_p
     assert report['verified_retained_manual_entries'] == 0
     assert not (output / 'verification').exists()
     assert verify_group_groundtruth(output)['status'] == 'ready'
+    # Optional stale paths from a previous invocation are ignored, never read or copied.
+    second = tmp_path / 'export-with-stale-paths'
+    report = export_group_groundtruth(freeze, second, evidence_review=tmp_path / 'does-not-exist',
+        exact_recovery=tmp_path / 'also-missing', evidence_source_root=tmp_path / 'old-source',
+        evidence_cases=[{'stale': 'not a case for this corpus'}])
+    assert report['groundtruth_rows'] == 408 and not (second / 'verification').exists()

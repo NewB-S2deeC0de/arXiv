@@ -87,10 +87,51 @@ def test_colab_bootstrap_uses_release_ref_and_preserves_old_runtime(tmp_path, mo
         tool.close()
         if tool.temporary:
             tool.temporary.cleanup()
+    config = inputs(tmp_path)
+    tool = ns['AnnotationNotebook'](start_directory=tmp_path)
+    restored = None
+    try:
+        tool.member.value, tool.reviewer.value = config.member, config.reviewer
+        for name in ('bibtex', 'references', 'output'):
+            tool.fields[name].value = getattr(config, name)
+        tool.open_button.click()
+        assert tool.prepared is not None, tool.status.value
+        tool.table.table.children[2].children[0].click()
+        progress, profile = tool.prepared.progress, tool.profile.value
+        assert pq.read_table(progress).num_rows == 1
+        tool.finish()
+        restored = ns['AnnotationNotebook'](start_directory=tmp_path)
+        restored.profile.value = profile
+        restored.root.children[1].children[-1].click()
+        restored.open_button.click()
+        assert restored.prepared is not None, restored.status.value
+        assert restored.prepared.progress == progress
+        assert len(restored.table.session.labels) == 1
+    finally:
+        tool.close()
+        if restored:
+            restored.close()
     ns['prepare_source'](base, ref)
     (ns['code_directory'] / 'src/matching/labeling.py').write_text('# old API')
     with pytest.raises(RuntimeError, match='Source checkout đã thay đổi'):
         ns['prepare_source'](base, ref)
+    # A valid Git checkout with the old API is also rejected, rather than
+    # declaring success just because labeling.py exists.
+    git('checkout', '-b', 'legacy-api')
+    (source / 'src/matching/labeling.py').write_text('# legacy source without AnnotationNotebook\n')
+    git('add', 'src/matching/labeling.py')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'legacy API fixture')
+    monkeypatch.setenv('ARXIV_E1_REF', 'legacy-api')
+    saved_modules = {key: value for key, value in sys.modules.items()
+                     if key == 'matching' or key.startswith('matching.')}
+    try:
+        with pytest.raises(RuntimeError, match='Source không đáp ứng API'):
+            exec(compile(code, 'colab-bootstrap-legacy-api', 'exec'), {})
+    finally:
+        for key in list(sys.modules):
+            if key == 'matching' or key.startswith('matching.'):
+                del sys.modules[key]
+        sys.modules.update(saved_modules)
 
 
 def inputs(tmp_path):
