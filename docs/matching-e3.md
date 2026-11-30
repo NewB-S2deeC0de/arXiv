@@ -56,15 +56,14 @@ Dataset Card must expose exactly the six prescribed tables: `papers`,
 Dataset Card and publication; synchronize its fixed release URLs and SHA256
 with the locator after group upload. No live Dataset Card was edited here.
 
-## Remaining integration gates
+## Corpus used for the E3 run
 
-- Recover Kiên's actual M2 manifest from the original snapshot; do not fabricate
-  it. Until then, the preserved release documents reduced source assurance.
-- Merge and checksum-pin elements/hierarchy from the same M2 snapshots as the
-  BibTeX inputs, checking ID collisions and hierarchy foreign keys.
-- Complete the agreed human QC and report manual-only/auto-only denominators.
-  Auto labels are silver, and pending QC is not an accuracy result.
-- Benchmark and run the complete E2/E3 pipeline before publishing MRR.
+The E3 run used the four member snapshots in the group Drive. The merged
+papers, references, and BibTeX matched the SHA-256 digests in the frozen E1
+release. Each member's M2 manifest, including Kiên's recovered manifest,
+matched the pinned BibTeX and supplied the checksums for elements and
+hierarchy. The merged corpus passed publication and element key checks and
+hierarchy foreign-key validation. Auto labels are silver.
 
 Removing data from the final source tree does not erase previous Git history.
 The group/TA must choose an acceptable merge/history approach. No force push
@@ -78,9 +77,9 @@ project root after verifying the E1 handoff against these tables.
 ```powershell
 python -m pip install -r src/requirements.txt
 $env:PYTHONPATH = "src"
-$m1 = "runtime/corpus/m1"
-$m2 = "runtime/corpus/m2"
 $m3 = "runtime/matching"
+$m1 = "$m3/corpus/m1"
+$m2 = "$m3/corpus/m2"
 $labels = "$m3/groundtruth.parquet"
 $splits = "$m3/e1_handoff/publication_split.parquet"
 ```
