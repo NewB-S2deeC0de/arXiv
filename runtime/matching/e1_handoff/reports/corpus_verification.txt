@@ -1,4 +1,5 @@
-Scope: fresh snapshot plus checksum-pinned external corpus.
+Tested Git commit: 2ff6b979909e23f02953cc13930650692fafa4f1
+Scope: clean Git checkout plus checksum-pinned external corpus.
 Command: "D:\Data Crawl\_reviews\c-review-venv\Scripts\python.exe" -m matching.groundtruth verify-handoff --verify runtime/matching --mode strict --bibtex "D:\Data Crawl\arXiv-V3\arXiv\runtime\matching\group-20261130\frozen_auto_v001\inputs\m2\bibtex.parquet" --references "D:\Data Crawl\arXiv-V3\arXiv\runtime\matching\group-20261130\frozen_auto_v001\inputs\m1\references.parquet" --papers "D:\Data Crawl\arXiv-V3\arXiv\runtime\matching\group-20261130\frozen_auto_v001\inputs\m1\papers.parquet"
 
 {
@@ -12,7 +13,7 @@ Command: "D:\Data Crawl\_reviews\c-review-venv\Scripts\python.exe" -m matching.g
     "test": 276,
     "valid": 280
   },
-  "checksummed_files": 35,
+  "checksummed_files": 40,
   "release_quota_passed": true,
   "required_auto_publications": 1998,
   "manual_owners": {
