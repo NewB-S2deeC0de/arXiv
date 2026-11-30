@@ -49,9 +49,9 @@ For the matching task, use the `partition` column of `predictions` to select
 represents either an unlabelled entry or a label with no matching reference.
 Null candidate cells represent unfilled ranks.
 
-MRR@5 averages the reciprocal rank of the correct reference over labelled
-BibTeX entries. An entry with null ground truth or without a correct reference
-among the five candidates contributes zero if the entry was labelled.
+MRR@5 averages the reciprocal rank over BibTeX entries with a labelled
+matching reference. If that reference is absent from the top five, the query
+contributes zero. Entries with null ground truth are excluded from the score.
 Reproducing the score requires the E1 ground-truth and publication-split
-artifacts used for the release. The ground-truth keys identify the queries
-included in the denominator.
+artifacts used for the release. In the report, `n_queries` counts matching
+labels and `n_no_match` counts excluded, labelled no-match entries.

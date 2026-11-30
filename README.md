@@ -724,10 +724,11 @@ manifest schema 3 dùng inventory cho nhiều case; verifier yêu cầu phủ đ
 hold và đối chiếu từng bộ candidates với references thật khi chạy deep.
 Archive single-case cũ tiếp tục được đọc, không đổi nhãn hay bytes.
 
-E3 cần inner join predictions với ground truth theo
-`(arxiv_id, citation_key, partition)` trước khi tính metric. Giá trị target
-null trên key có nhãn là no-match hợp lệ; key không thuộc ground truth là
-chưa gán nhãn và phải loại bằng join, không loại mọi dòng target null.
+E3 đối chiếu predictions với ground truth theo
+`(arxiv_id, citation_key, partition)`. MRR@5 chỉ tính các nhãn có reference
+matching. Entry có nhãn no-match và entry chưa gán nhãn đều nằm ngoài mẫu số.
+Xem [quy trình E3](docs/matching-e3.md#run-e2-and-package-the-predictions) và
+[Dataset Card](docs/huggingface/README.md) cho sáu bảng Hugging Face.
 Schema chín cột predictions giữ nguyên. Full E2/E3 trên bộ năm bảng coherent,
 benchmark toàn bộ và QC 120 trường hợp vẫn là công việc cần hoàn tất riêng;
 test E1 không thay cho nghiệm thu pipeline đó.

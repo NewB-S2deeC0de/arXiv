@@ -7,7 +7,7 @@ import yaml
 
 from crawler.export import PAPER_SCHEMA, REFERENCE_SCHEMA
 from matching.metrics import evaluate_predictions, evaluation_report, reciprocal_rank_at_5
-from matching.upload_hf import DEFAULT_CARD, SCHEMAS, stage_dataset, upload_dataset
+from matching.upload_hf import DEFAULT_CARD, SCHEMAS, extract_member_dataset, stage_dataset, upload_dataset
 from matching.validate_predictions import (
     CANDIDATE_COLUMNS,
     PREDICTIONS_SCHEMA,
@@ -82,10 +82,14 @@ def build(files):
     ("a", [None, "a"], 0.5),
     ("a", ["b", None, None, None, "a"], 0.2),
     ("a", [None] * 5 + ["a"], 0.0),
-    (None, [None] * 5, 0.0),
 ])
 def test_reciprocal_rank(target, candidates, score):
     assert reciprocal_rank_at_5(target, candidates) == score
+
+
+def test_no_match_has_no_reciprocal_rank():
+    with pytest.raises(ValueError, match="requires a matching ground truth"):
+        reciprocal_rank_at_5(None, [None] * 5)
 
 
 def test_build_evaluate_and_stage(inputs, tmp_path):
@@ -93,7 +97,7 @@ def test_build_evaluate_and_stage(inputs, tmp_path):
     assert pq.read_schema(inputs["output"]).equals(PREDICTIONS_SCHEMA)
     assert evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"]) == {
         "valid": {"n_queries": 1, "n_no_match": 0, "mrr_at_5": 1.0},
-        "test": {"n_queries": 2, "n_no_match": 1, "mrr_at_5": 0.25},
+        "test": {"n_queries": 1, "n_no_match": 1, "mrr_at_5": 0.5},
     }
     destination = tmp_path / "dataset"
     stage_dataset(destination, *(inputs[key] for key in (
@@ -164,6 +168,15 @@ def test_evaluation_rejects_wrong_split(inputs):
         evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])
 
 
+def test_evaluation_rejects_partition_without_matching_queries(inputs):
+    labels = pq.read_table(inputs["labels"]).to_pylist()
+    labels[2]["groundtruth_arxiv_id"] = None
+    write_rows(inputs["labels"], labels)
+    build(inputs)
+    with pytest.raises(ValueError, match="no matching queries in 'test'"):
+        evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])
+
+
 def test_four_column_handoff_without_separate_split(inputs, tmp_path):
     partitions = {row["arxiv_id"]: row["partition"] for row in pq.read_table(inputs["splits"]).to_pylist()}
     labels = pq.read_table(inputs["labels"]).to_pylist()
@@ -172,7 +185,7 @@ def test_four_column_handoff_without_separate_split(inputs, tmp_path):
     write_rows(inputs["labels"], labels)
     inputs["splits"] = None
     assert build(inputs) == 4
-    assert evaluate_predictions(inputs["output"], inputs["labels"])["test"]["n_queries"] == 2
+    assert evaluate_predictions(inputs["output"], inputs["labels"])["test"]["n_queries"] == 1
     stage_dataset(tmp_path / "dataset", inputs["m1"], inputs["m2"], inputs["output"],
                   None, inputs["labels"], DEFAULT_CARD)
     labels[-1]["partition"] = "train"
@@ -279,6 +292,31 @@ def test_upload_rejects_missing_shard_before_contacting_hub(inputs, tmp_path):
         upload_dataset(destination, "owner/dataset")
 
 
+def test_extract_member_uses_citing_publication_across_all_tables(inputs, tmp_path):
+    build(inputs)
+    group = tmp_path / "group"
+    stage_dataset(group, *(inputs[key] for key in (
+        "m1", "m2", "output", "splits", "labels",
+    )), DEFAULT_CARD, shard_rows=1)
+    test_paper = "2410.00003"
+    member_papers = write_rows(tmp_path / "member_papers.parquet", [{"arxiv_id": test_paper}])
+    member = tmp_path / "member"
+    extract_member_dataset(group, member_papers, member)
+    manifest = json.loads((member / "package_manifest.json").read_text())
+    assert manifest["scope"]["evaluation_scope"] == "group"
+    assert manifest["evaluation"] == evaluation_report(inputs["output"], inputs["labels"], inputs["splits"])
+    for name, schema in SCHEMAS.items():
+        source = pq.read_table(group / "data" / name)
+        result = pq.read_table(member / "data" / name)
+        assert result.schema.equals(schema)
+        assert result.to_pylist() == [row for row in source.to_pylist() if row["arxiv_id"] == test_paper]
+        assert manifest["row_counts"][name] == result.num_rows
+
+    missing = write_rows(tmp_path / "missing.parquet", [{"arxiv_id": "2410.99998"}])
+    with pytest.raises(ValueError, match="absent from the group package"):
+        extract_member_dataset(group, missing, tmp_path / "missing")
+
+
 def test_real_model_output_round_trip(inputs, tmp_path):
     from matching.model import run
 
@@ -313,7 +351,7 @@ def test_real_model_output_round_trip(inputs, tmp_path):
     rank = [test_match[col] for col in CANDIDATE_COLUMNS].index(test_match["groundtruth_arxiv_id"]) + 1
     assert report == {
         "valid": {"n_queries": 1, "n_no_match": 0, "mrr_at_5": 1.0},
-        "test": {"n_queries": 2, "n_no_match": 1, "mrr_at_5": 1 / (2 * rank)},
+        "test": {"n_queries": 1, "n_no_match": 1, "mrr_at_5": 1 / rank},
     }
 
     destination = tmp_path / "dataset"

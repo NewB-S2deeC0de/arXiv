@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import yaml
 
@@ -189,9 +190,7 @@ def _package_checksums(directory, shards):
     return {path.relative_to(directory).as_posix(): digest(path) for path in paths}
 
 
-def upload_dataset(directory, repo_id):
-    from huggingface_hub import HfApi
-
+def _verified_package(directory):
     shards = _check_package(directory)
     manifest_path = directory / PACKAGE_MANIFEST
     if not manifest_path.is_file():
@@ -200,6 +199,69 @@ def upload_dataset(directory, repo_id):
     checksums = _package_checksums(directory, shards)
     if not isinstance(manifest, dict) or manifest.get("checksums") != checksums:
         raise ValueError("Staged package files differ from the validated manifest")
+    return shards, manifest
+
+
+def extract_member_dataset(directory, member_papers, destination):
+    """Filter a validated group package by the citing papers in one M1 snapshot."""
+    if destination.exists():
+        raise ValueError(f"Choose a new staging path: {destination} already exists")
+    shards, manifest = _verified_package(directory)
+    papers = pq.read_table(member_papers, columns=["arxiv_id"])["arxiv_id"]
+    if not len(papers) or papers.null_count or pc.count_distinct(papers).as_py() != len(papers):
+        raise ValueError("Member papers must contain unique, non-null publication IDs")
+    papers = papers.cast(pa.string())
+    group_papers = pq.read_table(shards["papers"], columns=["arxiv_id"])["arxiv_id"]
+    missing = papers.filter(pc.invert(pc.is_in(papers, value_set=group_papers)))
+    if len(missing):
+        raise ValueError(f"Member publications absent from the group package: {missing[:5].to_pylist()}")
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as work:
+        staged = Path(work) / "dataset"
+        counts = {}
+        for name, paths in shards.items():
+            table_dir = staged / "data" / name
+            table_dir.mkdir(parents=True)
+            counts[name] = 0
+            index = 0
+            for path in paths:
+                table = pq.read_table(path)
+                table = table.filter(pc.is_in(table["arxiv_id"], value_set=papers))
+                if table.num_rows:
+                    pq.write_table(table, table_dir / f"part-{index:05d}.parquet")
+                    counts[name] += table.num_rows
+                    index += 1
+            if index == 0:
+                pq.write_table(SCHEMAS[name].empty_table(), table_dir / "part-00000.parquet")
+        scope = {
+            "member_papers_sha256": digest(member_papers),
+            "publication_count": len(papers),
+            "evaluation_scope": "group",
+        }
+        card = (directory / "README.md").read_text(encoding="utf-8")
+        (staged / "README.md").write_text(
+            card.rstrip() + "\n\n## Publication scope\n\n"
+            + f"This package contains {len(papers):,} publications from one member's M1 snapshot. "
+            + "The evaluation above was computed over the full group validation and test sets.\n",
+            encoding="utf-8",
+        )
+        member_shards = _check_package(staged)
+        member_manifest = {
+            **manifest, "scope": scope, "row_counts": counts,
+            "checksums": _package_checksums(staged, member_shards),
+        }
+        (staged / PACKAGE_MANIFEST).write_text(
+            json.dumps(member_manifest, indent=2) + "\n", encoding="utf-8",
+        )
+        staged.rename(destination)
+
+
+def upload_dataset(directory, repo_id):
+    from huggingface_hub import HfApi
+
+    _, manifest = _verified_package(directory)
+    checksums = manifest["checksums"]
     api = HfApi()
     url = api.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
     info = api.repo_info(url.repo_id, repo_type="dataset")
@@ -234,6 +296,10 @@ def main():
     stage.add_argument("--mrr-report", type=Path, help="Verify an existing report against this package")
     stage.add_argument("--card", type=Path, default=DEFAULT_CARD)
     stage.add_argument("--shard-rows", type=int, default=50_000)
+    extract = commands.add_parser("extract-member")
+    extract.add_argument("--group-dir", type=Path, required=True)
+    extract.add_argument("--member-papers", type=Path, required=True)
+    extract.add_argument("--dataset-dir", type=Path, required=True)
     upload = commands.add_parser("upload")
     upload.add_argument("--dataset-dir", type=Path, required=True)
     upload.add_argument("--repo-id", required=True)
@@ -242,6 +308,9 @@ def main():
         if args.command == "stage":
             stage_dataset(args.dataset_dir, args.m1_export, args.m2_output, args.predictions,
                           args.splits, args.labels, args.card, args.shard_rows, mrr_report=args.mrr_report)
+            print(args.dataset_dir)
+        elif args.command == "extract-member":
+            extract_member_dataset(args.group_dir, args.member_papers, args.dataset_dir)
             print(args.dataset_dir)
         else:
             upload_dataset(args.dataset_dir, args.repo_id)

@@ -24,7 +24,7 @@ from .validate_predictions import (
 
 def reciprocal_rank_at_5(groundtruth, candidates):
     if groundtruth is None:
-        return 0.0
+        raise ValueError("reciprocal rank requires a matching ground truth")
     for rank, candidate in enumerate(candidates[:5], start=1):
         if candidate == groundtruth:
             return 1.0 / rank
@@ -52,13 +52,15 @@ def evaluate_predictions(predictions, labels, splits=None):
             raise ValueError(f"predictions: {key!r} has wrong partition {row['partition']!r}")
         if partition == "train" or label is None:
             continue
+        if target is None:
+            no_match[partition] += 1
+            continue
         candidates = [row[column] for column in CANDIDATE_COLUMNS]
         counts[partition] += 1
-        no_match[partition] += target is None
         totals[partition] += reciprocal_rank_at_5(target, candidates)
     for partition, count in counts.items():
         if count == 0:
-            raise ValueError(f"predictions: no labelled queries in {partition!r}")
+            raise ValueError(f"predictions: no matching queries in {partition!r}")
     return {
         partition: {
             "n_queries": count, "n_no_match": no_match[partition],
