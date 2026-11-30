@@ -1018,7 +1018,8 @@ def prepare_annotation(config, *, group_members=4):
         for name in ('_SUCCESS', 'summary.json', 'auto_labels.parquet'):
             if not (auto_path / name).is_file():
                 raise ValueError(f'Thư mục auto thiếu {name}; chưa hoàn tất hoặc chọn sai thư mục')
-        report = json.loads((auto_path / 'summary.json').read_text(encoding='utf-8'))
+        from .auto_matcher import verify_auto_output
+        report = verify_auto_output(auto_path)
         if report.get('candidate_pool_sha256') != fingerprint:
             raise ValueError('Kết quả auto thuộc snapshot khác dữ liệu đã chọn')
         table = pq.read_table(auto_path / 'auto_labels.parquet')

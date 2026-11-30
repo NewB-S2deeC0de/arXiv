@@ -25,7 +25,7 @@
       "bytes": 125069891,
       "sha256": "b22683e0e876431c3a56a7ae73e4b5613b48aa3e24627c2e9d5b21b2fab4d20a",
       "relative_path": "m2/bibtex.parquet",
-      "reconstruction": "Merge checksum-pinned source_inputs using matching.group_tools inputs; full merged tables remain external.",
+      "reconstruction": "Merge checksum-pinned source inputs with matching.group_tools inputs. Strict merge also requires comparable M1/M2 population fingerprints; missing M2 manifest requires a scoped compatibility acceptance. See source_compatibility.json. Original merged table remains external and unchanged.",
       "status": "checksum_pinned"
     }
   },
@@ -81,9 +81,21 @@
     ],
     "report_denominators": true,
     "no_match_handling": "Follow assignment/evaluator convention consistently; report denominator and no-match count explicitly.",
-    "unlabelled_entries": "Exclude from supervised/evaluation label denominator; null targets in groundtruth are labeled no-match."
+    "unlabelled_entries": "Exclude from supervised/evaluation label denominator; null targets in groundtruth are labeled no-match.",
+    "key_join": {
+      "how": "inner",
+      "keys": [
+        "arxiv_id",
+        "citation_key",
+        "partition"
+      ],
+      "truth": "runtime/matching/groundtruth.parquet",
+      "requirement": "Join predictions to labeled keys before metrics; never infer labeling state from null groundtruth_arxiv_id."
+    }
   },
   "actual_selected_candidate_pairs": 15033827,
   "actual_labeled_training_pairs": 14959848,
-  "full_pipeline_acceptance": "Pending full E2/E3 run on coherent five-source-table corpus; E1 metadata readiness is not full M3 acceptance."
+  "full_pipeline_acceptance": "Pending full E2/E3 run on coherent five-source-table corpus; E1 metadata readiness is not full M3 acceptance.",
+  "source_compatibility_audit": "e1_handoff/reports/source_compatibility.json",
+  "source_compatibility_status": "reduced: Kien M2 manifest not locally supplied; no new compatibility acceptance recorded"
 }

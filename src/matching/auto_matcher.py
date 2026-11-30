@@ -14,6 +14,9 @@ import re
 import shutil
 import time
 import unicodedata
+import socket
+import uuid
+from contextlib import contextmanager
 
 from standardization.reference_links import normalize_doi_literal
 import pyarrow as pa
@@ -278,6 +281,12 @@ def write_auto_labels(pool, output, *, papers=None, publications=None, excluded_
                                       if counts['needs_review']),
         'warnings': [warning] if warning else [],
     }
+    with pq.ParquetWriter(output / 'review_queue.parquet', AUTO_LABEL_SCHEMA) as writer:
+        for batch in pq.ParquetFile(output / 'auto_labels.parquet').iter_batches(batch_size=8192):
+            table = pa.Table.from_batches([batch])
+            writer.write_table(table.filter(pc.equal(table['label_status'], 'needs_review')))
+    report['output_checksums'] = {name: _sha(output / name) for name in (
+        'auto_labels.parquet', 'pair_evidence.parquet', 'review_queue.parquet')}
     (output / 'summary.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n',
                                        encoding='utf-8')
     (output / '_SUCCESS').touch()
@@ -324,6 +333,45 @@ def _sha(path):
         return hashlib.file_digest(handle, 'sha256').hexdigest()
 
 
+def verify_auto_output(directory):
+    """Verify the published payload before consuming any labels (including old runs)."""
+    directory = Path(directory)
+    if not (directory / '_SUCCESS').is_file():
+        raise ValueError(f'Auto output chưa hoàn tất: {directory}')
+    report = json.loads((directory / 'summary.json').read_text(encoding='utf-8'))
+    checksums = report.get('output_checksums', {})
+    required = {'auto_labels.parquet', 'pair_evidence.parquet', 'review_queue.parquet'}
+    if set(checksums) != required:
+        raise ValueError('Missing auto output checksums; migrate legacy output explicitly before use')
+    if any(not (directory / name).is_file() or _sha(directory / name) != digest
+           for name, digest in checksums.items()):
+        raise ValueError('Auto output checksum mismatch')
+    return report
+
+
+@contextmanager
+def _run_lock(output):
+    """One owner for the entire run; a crash leaves a lock for explicit recovery."""
+    output = Path(output).resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    path = output.with_name(output.name + '.writer.lock')
+    token = uuid.uuid4().hex
+    owner = dict(session=token, pid=os.getpid(), hostname=socket.gethostname())
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError as exc:
+        raise RuntimeError(f'Auto writer lock exists: {path}; do not remove while a writer is active') from exc
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+            json.dump(owner, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        yield token
+    finally:
+        if path.is_file() and json.loads(path.read_text(encoding='utf-8')).get('session') == token:
+            path.unlink()
+
+
 def _json_write(path, data):
     temp = path.with_name(path.name + '.tmp')
     temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -339,21 +387,15 @@ def _initialize(bibtex, references, papers):
 
 
 def _batch(job):
-    target, publications = job
+    target, publications, session = job
     target = Path(target)
     ids = pa.array(publications, type=pa.string())
     bib, refs, papers = _INPUTS
     pool = build_candidate_pool(
         bib.filter(pc.is_in(bib['arxiv_id'], value_set=ids)),
         refs.filter(pc.is_in(refs['arxiv_id'], value_set=ids)))
-    temp = target.with_name(target.name + '.working')
-    if temp.exists():
-        # This is an internal temporary directory, never an input directory.
-        if (temp.resolve().parent != target.parent.resolve()
-                or not temp.resolve().is_relative_to(target.parent.resolve())
-                or not temp.name.endswith('.working')):
-            raise ValueError('Unsafe batch temporary path')
-        shutil.rmtree(temp)
+    # Never delete another session's interrupted work or a finished batch.
+    temp = target.with_name(target.name + '.working-' + session)
     report = write_auto_labels(pool, temp, papers=papers)
     receipt = dict(publications=publications,
         counts=report['counts'], checksums={name: _sha(temp / name) for name in (
@@ -374,6 +416,16 @@ def _batch_valid(path, publications):
 def run_batched_auto(bibtex, references, output, *, papers=None, publications=None,
                      excluded_publications=(), batch_publications=100, workers=1,
                      resume=False, log=print):
+    with _run_lock(output) as session:
+        return _run_batched_auto(bibtex, references, output, papers=papers,
+            publications=publications, excluded_publications=excluded_publications,
+            batch_publications=batch_publications, workers=workers, resume=resume,
+            log=log, session=session)
+
+
+def _run_batched_auto(bibtex, references, output, *, papers=None, publications=None,
+                      excluded_publications=(), batch_publications=100, workers=1,
+                      resume=False, log=print, session):
     if batch_publications < 1 or workers < 1:
         raise ValueError('Batch size and workers must be positive')
     bibtex, references = Path(bibtex), Path(references)
@@ -395,10 +447,7 @@ def run_batched_auto(bibtex, references, output, *, papers=None, publications=No
         output.mkdir(parents=True)
         _json_write(output / 'run_config.json', config)
     if (output / '_SUCCESS').exists():
-        report = json.loads((output / 'summary.json').read_text(encoding='utf-8'))
-        if not all(_sha(output / name) == digest for name,digest in report['output_checksums'].items()):
-            raise ValueError('Completed output checksum mismatch')
-        return report
+        return verify_auto_output(output)
     bib = pq.ParquetFile(bibtex).read()
     refs = pq.ParquetFile(references).read()
     available = set(bib['arxiv_id'].to_pylist())
@@ -422,7 +471,7 @@ def run_batched_auto(bibtex, references, output, *, papers=None, publications=No
     log(f'Batches: {len(jobs)} | already completed: {done} | publications: {len(selected)}')
     with ProcessPoolExecutor(max_workers=workers, initializer=_initialize,
             initargs=(str(bibtex), str(references), str(papers) if papers else None)) as executor:
-        futures = {executor.submit(_batch, (str(path), ids)): path for path,ids in pending}
+        futures = {executor.submit(_batch, (str(path), ids, session)): path for path,ids in pending}
         for future in as_completed(futures):
             receipt = future.result()
             done += 1
@@ -460,6 +509,8 @@ def run_batched_auto(bibtex, references, output, *, papers=None, publications=No
         output_checksums={name: _sha(output / name) for name in (
             'auto_labels.parquet', 'pair_evidence.parquet', 'review_queue.parquet')})
     _json_write(output / 'summary.json', report)
+    if any(_sha(path) != digest for path, digest in config['input_checksums'].items()):
+        raise ValueError('Input checksum changed during auto run; no _SUCCESS published')
     (output / '_SUCCESS').write_text('completed\n', encoding='utf-8')
     return report
 

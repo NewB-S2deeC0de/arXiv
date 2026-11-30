@@ -41,7 +41,8 @@
   },
   "limitations": [
     "Auto labels are heuristic silver labels; selection is outcome dependent.",
-    "Full M1/M2 tables are external inputs, not part of this Git handoff."
+    "Full M1/M2 tables are external inputs, not part of this Git handoff.",
+    "Source population audit matches Hieu/Tan/theanh; Kien M2 manifest was not locally supplied. No source-byte correspondence or compatibility acceptance is fabricated."
   ],
   "artifact_checksums": {
     "e1_handoff/evidence/2411.03601v1.source": "f5e744f91ff8559c3603f620263dabb6d24da239db1adf93346079bfdd72259f",
@@ -67,7 +68,7 @@
     "e1_handoff/provenance/auto_run_summary.json": "b767d8c81780c147771fce142579219637d29f931b16811431446d94273c7e8f",
     "e1_handoff/provenance/corpus_manifest.json": "2bb2f46069eeeb056aeb629485b68b45f5e8f390dadedb867728ffe9f367cccf",
     "e1_handoff/provenance/freeze_manifest.json": "3bb881354d504e951bb87ef4674f74fba9730b62bc1a7442f2a77644616c49d5",
-    "e1_handoff/provenance/integration_contract.json": "a24d9d4ed3f04e0e9bb9103210fd0029fc788714cf367eac2026564fa6c9edc1",
+    "e1_handoff/provenance/integration_contract.json": "5b6c74c47018dd41e1b997ee9cf4caccaffa655adba85529d21e509e7950a456",
     "e1_handoff/provenance/publication_selection.parquet": "76842c20560da06811d8c6002019df371f8b1652176c5ffeaeea24eb49d45ee1",
     "e1_handoff/provenance/publication_sources.parquet": "609e63883dcb36a121f8382e6501890a2c541d6635f6759f03d85aad3d9adbf7",
     "e1_handoff/provenance/selected_publications.json": "c530eb1b45ca17616c989a2f57a689739cb940dd6bc1c7f899794320e2aab17d",
@@ -79,6 +80,7 @@
     "e1_handoff/reports/corpus_verification.txt": "2ddf2982c17db2d1b84b6cb47cc72f84d5774613233e7ac0da05a7fe55f7a758",
     "e1_handoff/reports/e2_bounded_benchmark.json": "376beca5e12e1099f39965fd1a3052acc1bba7a2f0b8b5bda9d6e5d3741b3cd6",
     "e1_handoff/reports/label_breakdown.json": "abce119959d0f758c35a1f1814c3e4696853ca7505a195df38d0d2db366df0ad",
+    "e1_handoff/reports/source_compatibility.json": "735aa8419b1726769e9cce5e9cfcbe8b0ea73559de71393619adf9558b26c688",
     "e1_handoff/reports/tests.txt": "ed0934d034e3fe259c49171cda4516fd98175ea441ce6571fcb7dd154eb5fd7f",
     "e1_handoff/reports/validation_context.json": "93b5c2754cb11dd5839adb44203bbfe91460f7e06be1543b4e52a975eb6e3ca4",
     "e1_handoff/validation_report.json": "5ba9f765d22bec6e90a7d92886a42b3839e28af85f0852fb0bb92ff9249d4718",
@@ -100,7 +102,8 @@
     "matcher_implementation": "e1_handoff/provenance/auto_matcher.py.txt",
     "batch_implementation": "e1_handoff/provenance/auto_batches.py.txt",
     "integration_contract": "e1_handoff/provenance/integration_contract.json",
-    "validation_context": "e1_handoff/reports/validation_context.json"
+    "validation_context": "e1_handoff/reports/validation_context.json",
+    "source_compatibility": "e1_handoff/reports/source_compatibility.json"
   },
   "input_artifacts": {
     "papers": {

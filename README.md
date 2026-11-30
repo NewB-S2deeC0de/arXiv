@@ -591,8 +591,12 @@ Mở `notebooks/labeling_tool.ipynb`, chạy Cell 1 chuẩn bị công cụ, Cel
 biểu mẫu, Cell 3 thao tác gán nhãn và Cell 4 kết thúc/bàn giao. Các path dữ
 liệu để trống cho người dùng tự điền. Nhãn được lưu ngay sau khi chọn;
 tiếp tục nhãn cũ phải dùng cùng kế hoạch và snapshot. Notebook Colab mặc định
-lấy source nhánh `M3_E1`; nhánh đó phải chứa phiên bản E1 tương ứng trước
-khi phân phối notebook. Local dùng source trong repo hiện tại.
+lấy source nhánh `feat/m3-labelling-heuristics` của PR #58, tạo checkout riêng
+theo ref, in commit thực tế và kiểm tra API `AnnotationNotebook` trước khi báo
+sẵn sàng. Không pull vào thư mục `arxiv_m3_e1` cũ. Checkout đã bị sửa hoặc sai
+receipt sẽ bị chặn, không tự reset. Local dùng source trong repo hiện tại.
+Sau khi merge, bản phát hành notebook có thể đổi ref mặc định sang main/tag;
+người triển khai cũng có thể đặt biến môi trường `ARXIV_E1_REF` trước Cell 1.
 
 CLI auto cho dữ liệu riêng, không cần thêm cell auto vào notebook manual:
 
@@ -602,11 +606,63 @@ PYTHONPATH=src python -m matching.auto_matcher --bibtex /path/to/bibtex.parquet 
 
 Thêm `--resume` với nguyên input, policy và cấu hình để tiếp tục các lô đã
 hoàn thành. `auto_matcher.py` chứa cả quy tắc matching và điều phối lô.
+Input phải được giữ bất biến trong toàn bộ phiên chạy. Writer giữ khóa
+`<output>.writer.lock` từ trước khi đọc cấu hình tới lúc công bố `_SUCCESS`;
+tiến trình thứ hai bị chặn. Thư mục tạm có mã session riêng và không xóa dữ
+liệu tạm của phiên khác. Trước `_SUCCESS`, writer băm lại toàn bộ input.
+Nếu tiến trình bị kill để lại khóa, không xóa khóa khi còn parent/worker đang
+chạy. Công cụ cố ý không tự thu hồi khóa stale. Người vận hành phải dừng/xác
+minh toàn bộ parent và worker trên máy được ghi trong khóa, giữ bản sao khóa
+và log sự cố, rồi mới dời khóa sang tên lưu trữ để resume. Khi không xác minh
+được máy cũ, dùng output mới; không cưỡng ép ghi chung output.
+
+Cả writer một lượt và writer theo lô đều xuất checksum cho ba file
+`auto_labels.parquet`, `pair_evidence.parquet`, `review_queue.parquet`.
+Ground truth và công cụ review kiểm tra receipt trước khi đọc nhãn. Run cũ
+không có checksum bị từ chối: chạy lại từ input đã pin vào thư mục mới để tạo
+receipt mới; không có cờ bỏ qua kiểm tra hoặc tự băm rồi coi dữ liệu cũ là đã
+được xác minh.
 DOI hợp lệ trùng nhau cho match. Nếu thiếu DOI, matcher
 so tiêu đề bằng SequenceMatcher trên token đã chuẩn hóa/sắp xếp, ngưỡng
 0,85 và có ít nhất một họ tác giả trùng. Nhiều ứng viên đạt hoặc bằng chứng
 DOI mâu thuẫn đủ mạnh được giữ để review. Đây là policy
 `doi_or_title_surname_v2`, không phải phép tính RapidFuzz token-sort của E2.
+
+### Kiểm tra nguồn nhóm và evidence holds
+
+`matching.group_tools inputs` đối chiếu checksum của M1/M2 và fingerprint
+danh sách publication. Hai exporter hiện tại cùng dùng SHA256 của JSON danh
+sách ID đã sắp xếp (`sorted_publication_ids_json_v1`); fingerprint này chỉ
+chứng minh phạm vi publication, không chứng minh bytes source hay policy
+parser giống nhau. Nếu manifest M2 có `input_fingerprints` từng publication,
+chúng phải khớp checkpoint. Các bản có contract fingerprint khác không được
+so trực tiếp như cùng một phép băm.
+
+Thiếu manifest M2 hoặc fingerprint không thể đối chiếu sẽ chặn merge mặc định.
+Ngoại lệ phải có `compatibility_acceptance` trong source JSON, gồm
+`confirmed_by`, `recorded_at`, `reason`, `limitations` đúng các hạn chế được
+báo và `input_checksums` đúng SHA256 của `M1/manifest.json`,
+`M2/checkpoint.json`, `M2/bibtex.parquet`, thêm `M2/manifest.json` nếu có.
+Báo cáo vẫn ghi `source_assurance: reduced`; ngoại lệ không biến thành nguồn
+đã được chứng minh coherent. Cần pin cùng manifest M2 khi bàn giao elements
+và hierarchy cho E2/E3.
+
+`matching.groundtruth group --freeze <freeze> --out <new-output>` không cần
+file evidence nếu `manual_evidence_checks.json` rỗng. Khi có holds, dùng
+`--evidence-cases <cases.json>`: danh sách mỗi case chứa `source_member`,
+`publication`, `evidence_review`, `exact_recovery`, `evidence_source_root`,
+`acceptance`. Mỗi case có bản xác nhận riêng ràng buộc đúng file manual gốc,
+fingerprint và các entry; tất cả holds phải được phủ đúng một lần theo
+`(source_member, arxiv_id, citation_key)`. Không tự tạo xác nhận cho người dùng.
+Ba đường dẫn evidence cũ và `--acceptance` vẫn dùng được cho một case.
+
+E3 cần inner join predictions với ground truth theo
+`(arxiv_id, citation_key, partition)` trước khi tính metric. Giá trị target
+null trên key có nhãn là no-match hợp lệ; key không thuộc ground truth là
+chưa gán nhãn và phải loại bằng join, không loại mọi dòng target null.
+Schema chín cột predictions giữ nguyên. Full E2/E3 trên bộ năm bảng coherent,
+benchmark toàn bộ và QC 120 trường hợp vẫn là công việc cần hoàn tất riêng;
+test E1 không thay cho nghiệm thu pipeline đó.
 
 E1 được tổ chức thành năm module, bên cạnh hai module E2 có sẵn:
 

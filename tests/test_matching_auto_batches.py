@@ -9,6 +9,54 @@ from matching.auto_matcher import write_auto_labels
 from matching.candidate_pool import build_candidate_pool
 
 
+def test_second_process_cannot_touch_output_while_writer_lock_held(tmp_path):
+    import subprocess
+    import sys
+    from matching.auto_matcher import _run_lock
+    b, r = inputs(tmp_path)
+    out = tmp_path / 'run'
+    with _run_lock(out):
+        code = ('from matching.auto_matcher import run_batched_auto; '
+                f'run_batched_auto({str(b)!r}, {str(r)!r}, {str(out)!r}, resume=True)')
+        result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)
+        assert result.returncode != 0 and 'Auto writer lock exists' in result.stderr
+        assert not out.exists()
+
+
+def test_mid_run_input_change_never_publishes_success(tmp_path):
+    b, r = inputs(tmp_path)
+    out = tmp_path / 'run'
+    def mutate(message):
+        if message == 'All batches completed; merging outputs.':
+            pq.write_table(pq.read_table(r).slice(0, 1), r)
+    with pytest.raises(ValueError, match='Input checksum changed during auto run'):
+        run_batched_auto(b, r, out, batch_publications=1, log=mutate)
+    assert not (out / '_SUCCESS').exists()
+    assert not out.with_name(out.name + '.writer.lock').exists()
+
+
+def test_interrupted_merge_resumes_completed_batches_and_preserves_foreign_temp(tmp_path):
+    b, r = inputs(tmp_path)
+    out = tmp_path / 'interrupted'
+    def interrupt(message):
+        if message == 'All batches completed; merging outputs.':
+            raise KeyboardInterrupt('Synthetic interruption')
+    with pytest.raises(KeyboardInterrupt):
+        run_batched_auto(b, r, out, batch_publications=1, log=interrupt)
+    stamps = {p: p.stat().st_mtime_ns for p in (out / '_batches').rglob('auto_labels.parquet')}
+    orphan = out / '_batches/00000.working-previous-session'
+    orphan.mkdir()
+    (orphan / 'evidence.txt').write_text('Preserve interrupted forensic data')
+    resumed = run_batched_auto(b, r, out, batch_publications=1, resume=True, log=lambda _: None)
+    clean = tmp_path / 'clean'
+    expected = run_batched_auto(b, r, clean, batch_publications=1, log=lambda _: None)
+    assert resumed['counts'] == expected['counts']
+    assert all(p.stat().st_mtime_ns == stamp for p, stamp in stamps.items())
+    assert (orphan / 'evidence.txt').read_text() == 'Preserve interrupted forensic data'
+    for name in ('auto_labels', 'pair_evidence', 'review_queue'):
+        assert pq.read_table(out / f'{name}.parquet').equals(pq.read_table(clean / f'{name}.parquet'))
+
+
 def inputs(tmp_path):
     bib = pa.Table.from_pylist([
         dict(arxiv_id='p1', citation_key='a', title='A matching title', authors=['Smith, A']),

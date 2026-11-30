@@ -22,6 +22,77 @@ def codes():
     return [''.join(c['source']) for c in n['cells'] if c['cell_type'] == 'code']
 
 
+def test_colab_bootstrap_uses_release_ref_and_preserves_old_runtime(tmp_path, monkeypatch):
+    """Execute the Colab branch with real local git, fake mount and no network/pip."""
+    import shutil
+    import subprocess
+    import sys
+    import types
+    source = tmp_path / 'source'
+    source.mkdir()
+    shutil.copytree(ROOT / 'src', source / 'src', ignore=shutil.ignore_patterns('__pycache__'))
+    (source / 'notebooks').mkdir()
+    shutil.copy2(ROOT / 'notebooks/requirements-labeling.txt', source / 'notebooks/requirements-labeling.txt')
+    ref = 'feat/m3-labelling-heuristics'
+    real_run = subprocess.run
+    def git(*args):
+        return real_run(['git', '-C', str(source), *args], check=True, capture_output=True, text=True)
+    git('init', '--initial-branch', ref)
+    git('add', '.')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'fixture')
+    expected = git('rev-parse', 'HEAD').stdout.strip()
+    base = tmp_path / 'content'
+    base.mkdir()
+    legacy = base / 'arxiv_m3_e1'
+    legacy.mkdir()
+    (legacy / 'old.txt').write_text('Do not overwrite old source or labels')
+    google = types.ModuleType('google')
+    google.__path__ = []
+    colab = types.ModuleType('google.colab')
+    colab.drive = types.SimpleNamespace(mount=lambda _: None)
+    colab.output = types.SimpleNamespace(enable_custom_widget_manager=lambda: None)
+    google.colab = colab
+    monkeypatch.setitem(sys.modules, 'google', google)
+    monkeypatch.setitem(sys.modules, 'google.colab', colab)
+    monkeypatch.setenv('ARXIV_E1_CODE_BASE', str(base))
+    monkeypatch.delenv('ARXIV_E1_REF', raising=False)
+    commands = []
+    def run(command, **kwargs):
+        commands.append(command)
+        if command[:4] == [sys.executable, '-m', 'pip', 'install']:
+            return subprocess.CompletedProcess(command, 0)
+        return real_run(command, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', run)
+    code = codes()[0].replace("'https://github.com/NewB-S2deeC0de/arXiv.git'", repr(str(source)))
+    ns = {'__name__': '__notebook__'}
+    exec(compile(code, 'colab-bootstrap', 'exec'), ns)
+    assert ns['on_colab'] and ns['source_commit'] == expected
+    assert ns['SOURCE_REF'] == ref
+    assert ns['code_directory'] != legacy
+    assert all('pull' not in command for command in commands)
+    assert (legacy / 'old.txt').read_text() == 'Do not overwrite old source or labels'
+    # Real widget open/save/close/resume after the Colab source import.
+    tool = ns['AnnotationNotebook'](start_directory=tmp_path)
+    try:
+        tool.task.value = 'demo'
+        tool.open_button.click()
+        assert tool.prepared is not None, tool.status.value
+        assert not tool.prepared.progress.exists()
+        next(b for b in tool.table.actions.children
+             if getattr(b, 'description', '') == 'Không có match').click()
+        assert pq.read_table(tool.prepared.progress).num_rows == 1
+        tool.finish()
+        assert tool.table.closed
+    finally:
+        tool.close()
+        if tool.temporary:
+            tool.temporary.cleanup()
+    ns['prepare_source'](base, ref)
+    (ns['code_directory'] / 'src/matching/labeling.py').write_text('# old API')
+    with pytest.raises(RuntimeError, match='Source checkout đã thay đổi'):
+        ns['prepare_source'](base, ref)
+
+
 def inputs(tmp_path):
     bib, refs = tmp_path / 'bib.parquet', tmp_path / 'refs.parquet'
     entries = pa.Table.from_pylist([dict(arxiv_id=f'p{i}', citation_key=f'k{k}',

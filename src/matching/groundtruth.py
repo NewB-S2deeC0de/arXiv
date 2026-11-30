@@ -14,7 +14,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from .auto_matcher import AUTO_LABEL_SCHEMA
+from .auto_matcher import AUTO_LABEL_SCHEMA, verify_auto_output
 from .candidate_pool import (
     build_candidate_pool,
     pool_fingerprint,
@@ -80,9 +80,7 @@ def split_publications(manual, automatic, *, members=3, seed=42):
 
 def _auto_rows(directory, fingerprint, entries, candidate_ids):
     directory = Path(directory)
-    if not (directory / '_SUCCESS').is_file():
-        raise ValueError(f'Auto output chưa hoàn tất: {directory}')
-    report = json.loads((directory / 'summary.json').read_text(encoding='utf-8'))
+    report = verify_auto_output(directory)
     if report.get('candidate_pool_sha256') != fingerprint:
         raise ValueError(f'Auto labels thuộc snapshot khác: {directory}')
     table = pq.ParquetFile(directory / 'auto_labels.parquet').read()
@@ -397,11 +395,41 @@ def validate_acceptance(acceptance, verified, original_checksum, fingerprint):
     return acceptance
 
 
-def export_group_groundtruth(freeze, output, *, evidence_review, exact_recovery,
-                            evidence_source_root, accept_retained_no_match=False, acceptance=None,
+def validate_evidence_cases(cases, holds, originals, references, fingerprint):
+    """Each case resolves exactly one member/publication, with its own acceptance."""
+    expected = {(r['member'], r['arxiv_id'], r['citation_key']) for r in holds}
+    if len(expected) != len(holds):
+        raise ValueError('Duplicate outstanding evidence holds')
+    covered, results = set(), []
+    for case in cases:
+        member, publication = case['source_member'], case['publication']
+        scoped = [r for r in holds if (r['member'], r['arxiv_id']) == (member, publication)]
+        keys = {(member, r['arxiv_id'], r['citation_key']) for r in scoped}
+        if not keys or covered & keys:
+            raise ValueError('Evidence case outside holds or duplicate case')
+        original, _, table = originals[member]
+        review = _json(Path(case['evidence_review']))
+        if (review['publication'] != publication or review['original_manual_filename'] != original.name
+                or review['original_manual_sha256'] != _digest(original)):
+            raise ValueError('Verification belongs to another original label file or publication')
+        verified = validate_retained_no_match(review, _json(Path(case['exact_recovery'])),
+            Path(case['evidence_source_root']), table.to_pylist(), references, scoped)
+        if not case.get('acceptance'):
+            raise ValueError('A scoped acceptance record is required; a CLI flag is not evidence')
+        accepted = validate_acceptance(_json(Path(case['acceptance'])), verified,
+            review['original_manual_sha256'], fingerprint)
+        results.append(dict(case=case, review=review, verified=verified, acceptance=accepted))
+        covered.update(keys)
+    if covered != expected:
+        raise ValueError('Evidence cases must cover exactly all outstanding evidence holds')
+    return results
+
+
+def export_group_groundtruth(freeze, output, *, evidence_review=None, exact_recovery=None,
+                            evidence_source_root=None, accept_retained_no_match=False, acceptance=None,
+                            evidence_cases=None,
                             members=4, seed=42):
     freeze, output = Path(freeze), Path(output)
-    source_root = Path(evidence_source_root)
     if output.exists():
         raise FileExistsError(output)
     if output.resolve().is_relative_to(freeze.resolve()) or freeze.resolve().is_relative_to(output.resolve()):
@@ -409,11 +437,7 @@ def export_group_groundtruth(freeze, output, *, evidence_review, exact_recovery,
     manifest = verify_freeze(freeze)
     corpus = freeze / 'inputs'
     cm = _json(corpus / 'corpus_manifest.json')
-    review = _json(Path(evidence_review))
-    exact = _json(Path(exact_recovery))
     holds = _json(corpus / 'manual_evidence_checks.json')
-    if holds and acceptance is None:
-        raise ValueError('Retaining held labels requires a scoped acceptance record; a flag is insufficient')
     bib = pq.read_table(corpus / 'm2/bibtex.parquet')
     refs = pq.read_table(corpus / 'm1/references.parquet')
     fingerprint = streaming_pool_fingerprint(bib, refs)
@@ -467,15 +491,20 @@ def export_group_groundtruth(freeze, output, *, evidence_review, exact_recovery,
     expected_manual = set(_json(corpus / 'manual_publications.json')['publications'])
     if set(owners) != expected_manual:
         raise ValueError('Manual publication set differs from frozen assignment')
-    verified = validate_retained_no_match(review, exact, source_root, all_labels, refs.to_pylist(), holds)
-    evidence_original = next(p for p, _, _ in original_tables.values() if p.name == review['original_manual_filename'])
-    if _digest(evidence_original) != review['original_manual_sha256']:
-        raise ValueError('Verification belongs to another original label file')
-    if verified:
-        if acceptance is None:
-            raise ValueError('A scoped acceptance record is required; a CLI flag is not evidence')
-        acceptance = validate_acceptance(_json(Path(acceptance)), verified,
-            review['original_manual_sha256'], fingerprint)
+    cases = list(evidence_cases or [])
+    if evidence_review is not None:
+        if cases or not all((exact_recovery, evidence_source_root)):
+            raise ValueError('Use either complete legacy evidence paths or evidence_cases')
+        review = _json(Path(evidence_review))
+        matching = [member for member, (p, _, _) in original_tables.items()
+                    if p.name == review['original_manual_filename']]
+        if len(matching) != 1:
+            raise ValueError('Evidence original member is ambiguous or missing')
+        cases = [dict(source_member=matching[0], publication=review['publication'],
+            evidence_review=evidence_review, exact_recovery=exact_recovery,
+            evidence_source_root=evidence_source_root, acceptance=acceptance)]
+    checked_cases = validate_evidence_cases(cases, holds, original_tables, refs.to_pylist(), fingerprint)
+    verified = [row for item in checked_cases for row in item['verified']]
 
     output.mkdir(parents=True)
     manual_paths = []
@@ -492,20 +521,28 @@ def export_group_groundtruth(freeze, output, *, evidence_review, exact_recovery,
         if pq.read_schema(migrated).metadata[b'candidate_pool_sha256'] != fingerprint.encode('ascii'):
             raise ValueError('Migrated fingerprint did not survive Parquet roundtrip')
         manual_paths.append(migrated)
-    evidence = output / 'verification'
-    evidence.mkdir()
-    shutil.copy2(evidence_review, evidence / 'original_recovery_review.json')
-    shutil.copy2(exact_recovery, evidence / 'exact_key_recovery.json')
-    for name in review['source_checksums']:
-        shutil.copy2(source_root / name, evidence / name)
-    accepted = dict(schema_version=1, status='accepted_retaining_original_labels',
-        acceptance_record=acceptance, verified_entry_count=len(verified),
-        validated_at=datetime.now(timezone.utc).isoformat(),
-        verification_method='Code reproduced canonical keys, source spans and candidate snapshot; bibliographic comparison accepted by user.',
-        candidate_pool_sha256=fingerprint, original_manual_sha256=review['original_manual_sha256'],
-        original_reviewer_unchanged=True, no_new_human_annotations_created=True,
-        verified_entries=[dict(r, human_confirmation_pending=False) for r in verified])
-    _write_json(evidence / (Path(review['original_manual_filename']).stem + '_verification.json'), accepted)
+    for index, item in enumerate(checked_cases):
+        case, review = item['case'], item['review']
+        evidence = output / 'verification' / f'case-{index:04d}'
+        evidence.mkdir(parents=True)
+        shutil.copy2(case['evidence_review'], evidence / 'original_recovery_review.json')
+        shutil.copy2(case['exact_recovery'], evidence / 'exact_key_recovery.json')
+        shutil.copy2(case['acceptance'], evidence / 'acceptance.json')
+        for name in review['source_checksums']:
+            source = Path(case['evidence_source_root']) / name
+            destination = evidence / name
+            if not destination.resolve().is_relative_to(evidence.resolve()):
+                raise ValueError('Evidence archive path escapes its case directory')
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, destination)
+        _write_json(evidence / 'verification.json', dict(
+            schema_version=1, status='accepted_retaining_original_labels',
+            source_member=case['source_member'], publication=case['publication'],
+            acceptance_record=item['acceptance'], verified_entry_count=len(item['verified']),
+            validated_at=datetime.now(timezone.utc).isoformat(),
+            candidate_pool_sha256=fingerprint, original_manual_sha256=review['original_manual_sha256'],
+            original_reviewer_unchanged=True, no_new_human_annotations_created=True,
+            verified_entries=item['verified']))
     _write_json(output / 'manual_migration_receipts.json', migrations)
     pool = build_candidate_pool(bib, refs)
     universe = pq.read_table(corpus / 'm1/papers.parquet', columns=['arxiv_id'])['arxiv_id'].to_pylist()
@@ -569,6 +606,7 @@ def _group_cli():
     parser.add_argument('--accept-retained-no-match', action='store_true',
                         help='Compatibility flag only; --acceptance is still required')
     parser.add_argument('--acceptance', help='JSON confirmation scoped to actual entries and evidence')
+    parser.add_argument('--evidence-cases', type=Path, help='JSON list: one evidence/acceptance case per member/publication')
     parser.add_argument('--members', type=int, default=4)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--verify')
@@ -576,11 +614,12 @@ def _group_cli():
     if args.verify:
         report = verify_group_groundtruth(args.verify)
     else:
-        if not all((args.freeze, args.out, args.evidence_review, args.exact_recovery, args.evidence_source_root)):
+        if not all((args.freeze, args.out)):
             parser.error('Missing required input paths')
         report = export_group_groundtruth(args.freeze, args.out, evidence_review=args.evidence_review,
             exact_recovery=args.exact_recovery, evidence_source_root=args.evidence_source_root,
             accept_retained_no_match=args.accept_retained_no_match, acceptance=args.acceptance,
+            evidence_cases=_json(args.evidence_cases) if args.evidence_cases else None,
             members=args.members, seed=args.seed)
     print(json.dumps({k: v for k, v in report.items() if k != 'artifact_checksums'}, ensure_ascii=False, indent=2))
 

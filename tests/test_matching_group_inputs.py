@@ -27,10 +27,11 @@ def source(tmp_path, member, pub, *, blank=False):
         pq.write_table(table, root / f'M1/{name}.parquet')
     def sha(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
-    (root / 'M1/manifest.json').write_text(json.dumps({'checksums': {
+    population = hashlib.sha256(json.dumps([pub]).encode()).hexdigest()
+    (root / 'M1/manifest.json').write_text(json.dumps({'input_fingerprint': population, 'checksums': {
         f'{name}.parquet': sha(root / f'M1/{name}.parquet')
         for name in ('papers', 'references', 'reference_snapshots')}}))
-    (root / 'M2/manifest.json').write_text(json.dumps({'validation': {'ok': True},
+    (root / 'M2/manifest.json').write_text(json.dumps({'fingerprints': {'input': population}, 'validation': {'ok': True},
         'outputs': {'bibtex': {'sha256': sha(root / 'M2/bibtex.parquet')}}}))
     (root / 'M2/checkpoint.json').write_text(json.dumps({'processed': {pub: {'stats': dict(
         versions_total=1, versions_parsed=1, versions_empty=0, bibtex_after=1)}}}))
@@ -45,6 +46,47 @@ def source(tmp_path, member, pub, *, blank=False):
         manual_assignments=[dict(arxiv_id=pub, owner=member, citation_keys=['key'])])))
     return dict(member=member, root=str(root), manual_plan=str(root / f'Manual/{member}.json'),
                 manual_labels=str(root / f'Manual/{member}.parquet'))
+
+
+def test_same_ids_counts_and_valid_file_hashes_cannot_hide_input_fingerprint_mismatch(tmp_path):
+    s = source(tmp_path, 'a', 'p')
+    from pathlib import Path
+    path = Path(s['root']) / 'M2/manifest.json'
+    manifest = json.loads(path.read_text())
+    manifest['fingerprints']['input'] = 'another-population'
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match='M1/M2 input fingerprint mismatch'):
+        build_group_inputs([s], tmp_path / 'out')
+    assert not (tmp_path / 'out/_SUCCESS').exists()
+
+
+def test_missing_m2_manifest_requires_scoped_acceptance_and_remains_reduced(tmp_path):
+    from pathlib import Path
+    from matching.group_tools import _digest
+    s = source(tmp_path, 'a', 'p')
+    root = Path(s['root'])
+    (root / 'M2/manifest.json').unlink()
+    with pytest.raises(ValueError, match='Reduced source assurance'):
+        build_group_inputs([s], tmp_path / 'blocked')
+    s['compatibility_acceptance'] = dict(confirmed_by='Synthetic fixture reviewer',
+        recorded_at='2026-11-30T00:00:00+00:00', reason='Test accepted limitation',
+        limitations=['missing_m2_manifest', 'population_fingerprints_not_comparable_or_missing'],
+        input_checksums={rel: _digest(root / rel) for rel in (
+            'M1/manifest.json', 'M2/checkpoint.json', 'M2/bibtex.parquet')})
+    report = build_group_inputs([s], tmp_path / 'accepted')
+    assert report['source_assurance'] == 'reduced'
+    assert not report['members'][0]['m1_m2_compatibility']['source_bytes_correspondence_verified']
+
+
+def test_same_population_does_not_hide_manifest_checkpoint_version_input_mismatch(tmp_path):
+    from pathlib import Path
+    s = source(tmp_path, 'a', 'p')
+    path = Path(s['root']) / 'M2/manifest.json'
+    manifest = json.loads(path.read_text())
+    manifest['input_fingerprints'] = {'p': 'different-source-version-bytes'}
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match='checkpoint input fingerprints differ'):
+        build_group_inputs([s], tmp_path / 'out')
 
 
 def test_merge_preserves_fields_and_original_manual_fingerprints(tmp_path):

@@ -114,6 +114,7 @@ def build_group_inputs(sources, output, *, log=None):
         processed = checkpoint['processed']
         if set(processed) != universe:
             raise ValueError(f'M1 and checkpoint publication IDs differ: {member}')
+        m2_manifest = None
         if (root / 'M2/manifest.json').is_file():
             m2_manifest = _json(root / 'M2/manifest.json')
             expected_bib = m2_manifest.get('outputs', {}).get('bibtex', {}).get('sha256')
@@ -121,6 +122,53 @@ def build_group_inputs(sources, output, *, log=None):
                 raise ValueError(f'M2 BibTeX checksum mismatch: {member}')
             if not m2_manifest.get('validation', {}).get('ok'):
                 raise ValueError(f'M2 manifest validation not OK: {member}')
+            per_publication = m2_manifest.get('input_fingerprints')
+            if per_publication is not None and (set(per_publication) != set(processed)
+                    or any(per_publication[pub] != processed[pub].get('input_fingerprint')
+                           for pub in processed)):
+                raise ValueError(f'M2 manifest and checkpoint input fingerprints differ: {member}')
+
+        # Both current exporters hash JSON(sorted(publication IDs)). These are
+        # population fingerprints, NOT source-byte or parser-policy fingerprints.
+        m1_population = m1.get('input_fingerprint')
+        m2_population = (m2_manifest or {}).get('fingerprints', {}).get('input')
+        contract1 = m1.get('input_fingerprint_contract', 'sorted_publication_ids_json_v1')
+        contract2 = (m2_manifest or {}).get('input_fingerprint_contract', 'sorted_publication_ids_json_v1')
+        comparable = contract1 == contract2 == 'sorted_publication_ids_json_v1'
+        if comparable and m1_population and m2_population and m1_population != m2_population:
+            raise ValueError(f'M1/M2 input fingerprint mismatch: {member}')
+        population_digest = hashlib.sha256(json.dumps(sorted(universe)).encode()).hexdigest()
+        if comparable and any(value and value != population_digest
+                              for value in (m1_population, m2_population)):
+            raise ValueError(f'Input fingerprint does not describe publication IDs: {member}')
+        limitations = []
+        if m2_manifest is None:
+            limitations.append('missing_m2_manifest')
+        if not comparable or not m1_population or not m2_population:
+            limitations.append('population_fingerprints_not_comparable_or_missing')
+        acceptance = source.get('compatibility_acceptance')
+        pinned = {rel: _digest(root / rel) for rel in (
+            'M1/manifest.json', 'M2/checkpoint.json', 'M2/bibtex.parquet')}
+        if m2_manifest is not None:
+            pinned['M2/manifest.json'] = _digest(root / 'M2/manifest.json')
+        if limitations:
+            if (not isinstance(acceptance, dict) or not acceptance.get('confirmed_by')
+                    or not acceptance.get('reason') or not acceptance.get('recorded_at')
+                    or acceptance.get('input_checksums') != pinned
+                    or set(acceptance.get('limitations', [])) != set(limitations)):
+                raise ValueError(f'Reduced source assurance for {member}: {limitations}; '
+                                 'requires a scoped compatibility_acceptance audit')
+            try:
+                accepted_at = datetime.fromisoformat(acceptance['recorded_at'])
+            except (TypeError, ValueError) as exc:
+                raise ValueError('Compatibility acceptance needs an ISO timestamp') from exc
+            if accepted_at.tzinfo is None:
+                raise ValueError('Compatibility acceptance timestamp must include timezone')
+        compatibility = dict(assurance='reduced' if limitations else 'population_verified',
+            fingerprint_contract=contract1 if comparable else None,
+            limitations=limitations, input_checksums=pinned,
+            acceptance=acceptance if limitations else None,
+            source_bytes_correspondence_verified=False)
 
         pool = build_candidate_pool(local['bibtex'], local['references'])
         fingerprint = pool_fingerprint(pool)
@@ -203,7 +251,8 @@ def build_group_inputs(sources, output, *, log=None):
             manual_publications=dict(manual_counts), labels_requiring_evidence_check=len(suspect),
             manual_quota_met=len(manual_counts) >= 5 and len(labels) >= 100
                 and all(n >= 20 for n in manual_counts.values()),
-            m2_manifest_available=(root / 'M2/manifest.json').is_file()))
+            m2_manifest_available=(root / 'M2/manifest.json').is_file(),
+            m1_m2_compatibility=compatibility))
         for name in TABLES:
             tables[name].append(local[name])
         del pool, entries, refs, labels
@@ -233,6 +282,8 @@ def build_group_inputs(sources, output, *, log=None):
     eligible = sum(row['auto_eligible'] for row in quality_rows)
     required = max(2 * len(sources), (len(owners) - len(manual_owners) + 9) // 10)
     report = dict(schema_version=1, input_merge_ok=True,
+        source_assurance='reduced' if any(r['m1_m2_compatibility']['limitations']
+                                        for r in source_reports) else 'population_verified',
         members=source_reports, publications=len(owners), bibtex=merged['bibtex'].num_rows,
         references=merged['references'].num_rows, manual_publications=len(manual_owners),
         manual_labels=sum(r['manual_labels'] for r in source_reports),

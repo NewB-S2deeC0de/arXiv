@@ -11,29 +11,29 @@ from matching.group_tools import _digest, _write_json
 from standardization.b3_policy import POLICY_ID, _digest as identity_digest
 
 
-def evidence(tmp_path):
+def evidence(tmp_path, publication='p'):
     raw = r'\bibitem{old} Author: Original work (1980).'
     text = 'prefix\n' + raw + '\nsuffix'
     span = dict(path='paper.tex', start=7, end=7 + len(raw))
-    occurrence = dict(ref=dict(arxiv_id='p', version=1, occurrence_id='block:0:entry:0'),
+    occurrence = dict(ref=dict(arxiv_id=publication, version=1, occurrence_id='block:0:entry:0'),
                       prepared=dict(entry=dict(raw=raw)), source_spans=[span])
-    key = 'ref_' + identity_digest([POLICY_ID, 'p',
+    key = 'ref_' + identity_digest([POLICY_ID, publication,
         ['occurrence', 1, 'block:0:entry:0', identity_digest(occurrence)]])
-    archive = tmp_path / 'pv1.source'
+    archive = tmp_path / f'{publication}v1.source'
     with tarfile.open(archive, 'w:gz') as handle:
         data = text.encode()
         info = tarfile.TarInfo('paper.tex')
         info.size = len(data)
         handle.addfile(info, io.BytesIO(data))
-    label = dict(arxiv_id='p', citation_key=key, label_status='no_match', groundtruth_arxiv_id=None,
+    label = dict(arxiv_id=publication, citation_key=key, label_status='no_match', groundtruth_arxiv_id=None,
                  reviewer='Original reviewer', updated_at='original time')
-    refs = [dict(arxiv_id='p', ref_arxiv_id='r', ref_title='Different work')]
-    row = dict(arxiv_id='p', citation_key=key, version=1, original_label=label,
+    refs = [dict(arxiv_id=publication, ref_arxiv_id='r', ref_title='Different work')]
+    row = dict(arxiv_id=publication, citation_key=key, version=1, original_label=label,
                raw_bibitem=raw, source_spans=[span])
-    review = dict(publication='p', recovered_entries=[row], candidate_references=refs,
+    review = dict(publication=publication, recovered_entries=[row], candidate_references=refs,
                   source_checksums={archive.name: _digest(archive)})
     exact = [dict(citation_key=key, version=1, occurrence=occurrence)]
-    holds = [dict(arxiv_id='p', citation_key=key)]
+    holds = [dict(arxiv_id=publication, citation_key=key)]
     return review, exact, [label], refs, holds
 
 
@@ -116,3 +116,96 @@ def test_acceptance_is_scoped_to_real_confirmer_and_actual_entry_count():
     broken=deepcopy(accepted);broken['entry_count']=5
     with pytest.raises(ValueError,match='exactly'):validate_acceptance(broken,verified,'original','pool')
     with pytest.raises(ValueError,match='another'):validate_acceptance(accepted,verified,'changed','pool')
+
+
+def test_evidence_collection_zero_holds_and_two_independent_publications(tmp_path):
+    from matching.groundtruth import validate_evidence_cases
+    assert validate_evidence_cases([], [], {}, [], 'group') == []
+    cases, holds, originals, references = [], [], {}, []
+    for member in ('first', 'second'):
+        directory = tmp_path / member
+        directory.mkdir()
+        review, exact, labels, refs, pending = evidence(directory, publication=f'pub-{member}')
+        # Each case has its own source, original manual bytes and acceptance.
+        original = directory / f'{member}.parquet'
+        pq.write_table(pa.Table.from_pylist(labels), original)
+        review.update(original_manual_filename=original.name, original_manual_sha256=_digest(original))
+        _write_json(directory / 'review.json', review)
+        _write_json(directory / 'exact.json', exact)
+        pending[0]['member'] = member
+        holds.extend(pending)
+        originals[member] = (original, None, pa.Table.from_pylist(labels))
+        references.extend(refs)
+        accepted = dict(confirmed_by=dict(name='Synthetic fixture confirmer'),
+            recorded_at='2026-11-30T00:00:00Z', confirmation_basis='Test fixture only',
+            decision='retain_original_no_match', entries=pending, entry_count=1,
+            original_manual_sha256=_digest(original), candidate_pool_sha256='group')
+        _write_json(directory / 'acceptance.json', accepted)
+        cases.append(dict(source_member=member, publication=f'pub-{member}', evidence_review=directory / 'review.json',
+            exact_recovery=directory / 'exact.json', evidence_source_root=directory,
+            acceptance=directory / 'acceptance.json'))
+    # Independent publications cannot borrow another member's receipt.
+    assert len(validate_evidence_cases(cases, holds, originals, references, 'group')) == 2
+    with pytest.raises(ValueError, match='exactly all'):
+        validate_evidence_cases(cases[:1], holds, originals, references, 'group')
+    broken = deepcopy(cases)
+    del broken[1]['acceptance']
+    with pytest.raises(ValueError, match='scoped acceptance'):
+        validate_evidence_cases(broken, holds, originals, references, 'group')
+
+
+def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_path):
+    from matching.auto_matcher import write_auto_labels
+    from matching.candidate_pool import BIB_FIELDS, REF_FIELDS, build_candidate_pool, pool_fingerprint
+    from matching.groundtruth import export_group_groundtruth
+    from matching.labeling import LABEL_SCHEMA
+    freeze = tmp_path / 'freeze'
+    corpus = freeze / 'inputs'
+    provenance, entries, refs, manual = [], [], [], []
+    for member in ('first', 'second', 'third', 'fourth'):
+        pubs = [f'{member}-p{i}' for i in range(7)]
+        local_entries = [dict(arxiv_id=pub, citation_key=f'k{k:02}', title='Unrelated work', authors=['Author'])
+                         for i, pub in enumerate(pubs) for k in range(20 if i < 5 else 1)]
+        local_refs = [dict(arxiv_id=pub, ref_arxiv_id=f'r-{pub}', ref_title='Different title',
+                           ref_authors=['Someone Else']) for pub in pubs]
+        bib = pa.Table.from_pylist(local_entries, schema=pa.schema(BIB_FIELDS))
+        references = pa.Table.from_pylist(local_refs, schema=pa.schema(REF_FIELDS))
+        fp = pool_fingerprint(build_candidate_pool(bib, references))
+        directory = corpus / 'originals' / member / 'Manual'
+        directory.mkdir(parents=True)
+        labels = [dict(arxiv_id=r['arxiv_id'], citation_key=r['citation_key'], label_status='no_match',
+            groundtruth_arxiv_id=None, reviewer=member, updated_at='2026-11-30T00:00:00Z')
+            for r in local_entries if r['arxiv_id'] in pubs[:5]]
+        pq.write_table(pa.Table.from_pylist(labels, schema=LABEL_SCHEMA).replace_schema_metadata(
+            {b'candidate_pool_sha256': fp.encode()}), directory / f'{member}.parquet')
+        _write_json(directory / f'{member}.json', dict(candidate_pool_sha256=fp, manual_assignments=[
+            dict(arxiv_id=pub, owner=member, citation_keys=[f'k{k:02}' for k in range(20)]) for pub in pubs[:5]]))
+        manual.extend(pubs[:5])
+        provenance.extend(dict(arxiv_id=pub, source_member=member) for pub in pubs)
+        entries.extend(local_entries)
+        refs.extend(local_refs)
+    pool = build_candidate_pool(pa.Table.from_pylist(entries, schema=pa.schema(BIB_FIELDS)),
+                                pa.Table.from_pylist(refs, schema=pa.schema(REF_FIELDS)))
+    fp = pool_fingerprint(pool)
+    for name in ('m1', 'm2', 'provenance'):
+        (corpus / name).mkdir()
+    pq.write_table(pool.entries, corpus / 'm2/bibtex.parquet')
+    pq.write_table(pool.references, corpus / 'm1/references.parquet')
+    pq.write_table(pa.table({'arxiv_id': [r['arxiv_id'] for r in provenance]}), corpus / 'm1/papers.parquet')
+    pq.write_table(pa.Table.from_pylist(provenance), corpus / 'provenance/publication_sources.parquet')
+    _write_json(corpus / 'corpus_manifest.json', dict(candidate_pool_sha256=fp))
+    _write_json(corpus / 'manual_publications.json', dict(publications=manual))
+    _write_json(corpus / 'manual_evidence_checks.json', [])
+    selected = sorted(set(r['arxiv_id'] for r in provenance) - set(manual))
+    write_auto_labels(pool, freeze / 'auto', publications=selected)
+    _write_json(freeze / 'selected_publications.json', selected)
+    _write_json(freeze / 'freeze_manifest.json', dict(candidate_pool_sha256=fp,
+        selected_publications=8, labeled_entries=8, artifact_checksums={
+            p.relative_to(freeze).as_posix(): _digest(p) for p in freeze.rglob('*') if p.is_file()}))
+    (freeze / '_SUCCESS').write_text(_digest(freeze / 'freeze_manifest.json'))
+    output = tmp_path / 'export'
+    report = export_group_groundtruth(freeze, output)
+    assert report['manual_entries'] == 400 and report['groundtruth_rows'] == 408
+    assert report['verified_retained_manual_entries'] == 0
+    assert not (output / 'verification').exists()
+    assert verify_group_groundtruth(output)['status'] == 'ready'

@@ -58,6 +58,33 @@ def edit_auto(directory, transform):
     rows = table.to_pylist()
     transform(rows)
     pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
+    # These semantic fixtures intentionally publish a new valid receipt. Tamper
+    # regressions below never update the receipt.
+    import hashlib
+    summary = directory / 'summary.json'
+    report = json.loads(summary.read_text())
+    report['output_checksums'][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    summary.write_text(json.dumps(report))
+
+
+def test_direct_merge_rejects_valid_parquet_with_tampered_decision(corpus):
+    directory = corpus['auto_runs'][0]
+    path = directory / 'auto_labels.parquet'
+    table = pq.read_table(path)
+    rows = table.to_pylist()
+    rows[0].update(label_status='no_match', groundtruth_arxiv_id=None)
+    pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
+    with pytest.raises(ValueError, match='checksum mismatch'):
+        prepare_groundtruth(**corpus)
+
+
+def test_legacy_auto_without_checksums_is_not_silently_trusted(corpus):
+    summary = corpus['auto_runs'][0] / 'summary.json'
+    report = json.loads(summary.read_text())
+    del report['output_checksums']
+    summary.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match='migrate legacy output explicitly'):
+        prepare_groundtruth(**corpus)
 
 
 def test_three_member_groundtruth_roundtrip_and_publication_split(corpus, tmp_path):
