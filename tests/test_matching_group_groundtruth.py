@@ -155,12 +155,13 @@ def test_evidence_collection_zero_holds_and_two_independent_publications(tmp_pat
 
 
 def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_path):
-    from matching.auto_matcher import write_auto_labels
+    from matching.auto_matcher import run_batched_auto
+    from matching.group_tools import freeze_auto
     from matching.candidate_pool import BIB_FIELDS, REF_FIELDS, build_candidate_pool, pool_fingerprint
     from matching.groundtruth import export_group_groundtruth
     from matching.labeling import LABEL_SCHEMA
     freeze = tmp_path / 'freeze'
-    corpus = freeze / 'inputs'
+    corpus = tmp_path / 'corpus'
     provenance, entries, refs, manual = [], [], [], []
     for member in ('first', 'second', 'third', 'fourth'):
         pubs = [f'{member}-p{i}' for i in range(7)]
@@ -187,22 +188,28 @@ def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_p
     pool = build_candidate_pool(pa.Table.from_pylist(entries, schema=pa.schema(BIB_FIELDS)),
                                 pa.Table.from_pylist(refs, schema=pa.schema(REF_FIELDS)))
     fp = pool_fingerprint(pool)
-    for name in ('m1', 'm2', 'provenance'):
+    for name in ('m1', 'm2', 'provenance', 'quality'):
         (corpus / name).mkdir()
     pq.write_table(pool.entries, corpus / 'm2/bibtex.parquet')
     pq.write_table(pool.references, corpus / 'm1/references.parquet')
     pq.write_table(pa.table({'arxiv_id': [r['arxiv_id'] for r in provenance]}), corpus / 'm1/papers.parquet')
     pq.write_table(pa.Table.from_pylist(provenance), corpus / 'provenance/publication_sources.parquet')
-    _write_json(corpus / 'corpus_manifest.json', dict(candidate_pool_sha256=fp))
     _write_json(corpus / 'manual_publications.json', dict(publications=manual))
     _write_json(corpus / 'manual_evidence_checks.json', [])
+    pq.write_table(pa.Table.from_pylist([dict(**row,
+        auto_eligible=row['arxiv_id'] not in manual,
+        exclusion_reasons=['manual_publication'] if row['arxiv_id'] in manual else [])
+        for row in provenance]), corpus / 'quality/publications.parquet')
+    _write_json(corpus / 'corpus_manifest.json', dict(candidate_pool_sha256=fp,
+        artifact_checksums={p.relative_to(corpus).as_posix(): _digest(p)
+                            for p in corpus.rglob('*') if p.is_file()}))
+    (corpus / '_SUCCESS').touch()
     selected = sorted(set(r['arxiv_id'] for r in provenance) - set(manual))
-    write_auto_labels(pool, freeze / 'auto', publications=selected)
-    _write_json(freeze / 'selected_publications.json', selected)
-    _write_json(freeze / 'freeze_manifest.json', dict(candidate_pool_sha256=fp,
-        selected_publications=8, labeled_entries=8, artifact_checksums={
-            p.relative_to(freeze).as_posix(): _digest(p) for p in freeze.rglob('*') if p.is_file()}))
-    (freeze / '_SUCCESS').write_text(_digest(freeze / 'freeze_manifest.json'))
+    automatic = tmp_path / 'automatic'
+    run_batched_auto(corpus / 'm2/bibtex.parquet', corpus / 'm1/references.parquet',
+                     automatic, publications=selected, log=lambda _: None)
+    freeze_auto(corpus, automatic, freeze, expected_publications=8)
+    corpus = freeze / 'inputs'
     output = tmp_path / 'export'
     report = export_group_groundtruth(freeze, output)
     assert report['manual_entries'] == 400 and report['groundtruth_rows'] == 408
@@ -232,6 +239,10 @@ def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_p
     import json
     manifest = json.loads((freeze / 'freeze_manifest.json').read_text())
     manifest['artifact_checksums']['inputs/manual_evidence_checks.json'] = _digest(corpus / 'manual_evidence_checks.json')
+    corpus_manifest = json.loads((corpus / 'corpus_manifest.json').read_text())
+    corpus_manifest['artifact_checksums']['manual_evidence_checks.json'] = _digest(corpus / 'manual_evidence_checks.json')
+    _write_json(corpus / 'corpus_manifest.json', corpus_manifest)
+    manifest['artifact_checksums']['inputs/corpus_manifest.json'] = _digest(corpus / 'corpus_manifest.json')
     _write_json(freeze / 'freeze_manifest.json', manifest)
     (freeze / '_SUCCESS').write_text(_digest(freeze / 'freeze_manifest.json'))
     command[command.index('--out') + 1] = str(tmp_path / 'cli-blocked')

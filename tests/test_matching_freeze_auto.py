@@ -112,3 +112,87 @@ def test_verify_rejects_edited_manifest_and_incomplete_snapshot(tmp_path):
     (output / '_SUCCESS').unlink()
     with pytest.raises(ValueError, match='incomplete'):
         verify_freeze(output)
+
+
+def _repin_freeze(root, manifest):
+    # Fault injection explicitly refreshes the marker: test mandatory coverage
+    # rather than merely detecting a stale manifest hash.
+    _write_json(root / 'freeze_manifest.json', manifest)
+    (root / '_SUCCESS').write_text(_digest(root / 'freeze_manifest.json'))
+
+
+@pytest.mark.parametrize('mutation', [
+    'empty', 'missing-map', 'labels', 'evidence', 'queue', 'deleted-payload',
+    'variable-artifact', 'unlisted-file', 'nested-auto-coverage',
+    'nested-auto-payload', 'nested-corpus-coverage', 'fingerprint',
+])
+def test_standalone_freeze_verifier_requires_complete_inventory_and_nested_receipts(tmp_path, mutation):
+    corpus, run = setup_sources(tmp_path)
+    frozen = tmp_path / 'frozen'
+    freeze_auto(corpus, run, frozen)
+    manifest = json.loads((frozen / 'freeze_manifest.json').read_text())
+    expected = 'coverage'
+    if mutation == 'empty':
+        manifest['artifact_checksums'] = {}
+    elif mutation == 'missing-map':
+        manifest.pop('artifact_checksums')
+    elif mutation in ('labels', 'evidence', 'queue', 'deleted-payload'):
+        name = {'labels': 'auto_labels', 'evidence': 'pair_evidence',
+                'queue': 'review_queue', 'deleted-payload': 'auto_labels'}[mutation]
+        manifest['artifact_checksums'].pop(f'auto/{name}.parquet')
+        if mutation == 'deleted-payload':
+            (frozen / f'auto/{name}.parquet').unlink()
+        elif mutation == 'labels':
+            path = frozen / 'auto/auto_labels.parquet'
+            table = pq.read_table(path)
+            rows = table.to_pylist()
+            rows[0].update(label_status='no_match', groundtruth_arxiv_id=None)
+            pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
+    elif mutation == 'variable-artifact':
+        manifest['artifact_checksums'].pop('implementation/candidate_pool.py')
+    elif mutation == 'unlisted-file':
+        (frozen / 'unlisted.json').write_text('{}')
+    elif mutation.startswith('nested-auto'):
+        if mutation == 'nested-auto-coverage':
+            path = frozen / 'auto/summary.json'
+            report = json.loads(path.read_text())
+            report['output_checksums'] = {}
+            _write_json(path, report)
+            expected = 'Missing auto output checksums'
+        else:
+            path = frozen / 'auto/auto_labels.parquet'
+            table = pq.read_table(path)
+            rows = table.to_pylist()
+            rows[0].update(label_status='no_match', groundtruth_arxiv_id=None)
+            pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
+            expected = 'Auto output checksum mismatch'
+        manifest['artifact_checksums'][path.relative_to(frozen).as_posix()] = _digest(path)
+    else:
+        path = frozen / 'inputs/corpus_manifest.json'
+        report = json.loads(path.read_text())
+        if mutation == 'nested-corpus-coverage':
+            report['artifact_checksums'] = {}
+        else:
+            report['candidate_pool_sha256'] = 'different-pool'
+            expected = 'fingerprints differ'
+        _write_json(path, report)
+        manifest['artifact_checksums']['inputs/corpus_manifest.json'] = _digest(path)
+    _repin_freeze(frozen, manifest)
+    with pytest.raises(ValueError, match=expected):
+        verify_freeze(frozen)
+
+
+def test_standalone_freeze_verifier_rejects_corrupt_and_missing_files_with_full_receipt(tmp_path):
+    corpus, run = setup_sources(tmp_path)
+    frozen = tmp_path / 'frozen'
+    freeze_auto(corpus, run, frozen)
+    path = frozen / 'auto/pair_evidence.parquet'
+    original = path.read_bytes()
+    path.write_bytes(b'broken')
+    with pytest.raises(ValueError, match='Checksum mismatch'):
+        verify_freeze(frozen)
+    path.write_bytes(original)
+    assert verify_freeze(frozen)['selected_publications'] == 1
+    path.unlink()
+    with pytest.raises(ValueError, match='coverage'):
+        verify_freeze(frozen)

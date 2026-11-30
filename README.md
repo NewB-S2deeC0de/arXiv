@@ -653,6 +653,12 @@ Ground truth và công cụ review kiểm tra receipt trước khi đọc nhãn.
 không có checksum bị từ chối: chạy lại từ input đã pin vào thư mục mới để tạo
 receipt mới; không có cờ bỏ qua kiểm tra hoặc tự băm rồi coi dữ liệu cũ là đã
 được xác minh.
+
+`matching.group_tools freeze --verify <freeze>` yêu cầu checksum của toàn bộ
+file trong thư mục đóng băng, gồm nhãn auto, pair evidence, review queue,
+danh sách chọn bài, đầu vào và receipts nguồn. Verifier kiểm tiếp receipt
+auto/corpus bên trong và đối chiếu fingerprint của chúng. Thư mục freeze là
+bất biến; lưu log kiểm tra và ghi chú ở ngoài thư mục đó.
 DOI hợp lệ trùng nhau cho match. Nếu thiếu DOI, matcher
 so tiêu đề bằng SequenceMatcher trên token đã chuẩn hóa/sắp xếp, ngưỡng
 0,85 và có ít nhất một họ tác giả trùng. Nhiều ứng viên đạt hoặc bằng chứng

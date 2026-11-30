@@ -331,13 +331,50 @@ def _checked_files(root, checksums):
 
 
 def verify_freeze(root):
+    from .auto_matcher import verify_auto_output
+
     root = Path(root)
     if not (root / '_SUCCESS').is_file():
         raise ValueError('Freeze is incomplete')
     manifest = _json(root / 'freeze_manifest.json')
     if _digest(root / 'freeze_manifest.json') != (root / '_SUCCESS').read_text().strip():
         raise ValueError('Freeze manifest checksum mismatch')
-    _checked_files(root, manifest['artifact_checksums'])
+    checksums = manifest.get('artifact_checksums')
+    required = {
+        'auto/_SUCCESS', 'auto/summary.json', 'auto/auto_labels.parquet',
+        'auto/pair_evidence.parquet', 'auto/review_queue.parquet',
+        'inputs/_SUCCESS', 'inputs/corpus_manifest.json',
+        'inputs/m2/bibtex.parquet', 'inputs/m1/references.parquet',
+        'inputs/manual_publications.json', 'inputs/manual_evidence_checks.json',
+        'inputs/quality/publications.parquet', 'publication_selection.parquet',
+        'selected_publications.json', 'selected_publications.parquet',
+        'source_receipts/run_config.json', 'source_receipts/summary.json',
+    }
+    if not isinstance(checksums, dict) or required - checksums.keys():
+        missing = required - checksums.keys() if isinstance(checksums, dict) else required
+        raise ValueError(f'Freeze checksum coverage missing: {sorted(missing)}')
+    # A frozen tree is immutable. A complete inventory also covers variable
+    # artifacts (original manual files and archived implementation modules).
+    inventory = {p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()
+                 and p not in (root / 'freeze_manifest.json', root / '_SUCCESS')}
+    if set(checksums) != inventory:
+        raise ValueError('Freeze checksum coverage differs from the complete artifact inventory')
+    _checked_files(root, checksums)
+    automatic = verify_auto_output(root / 'auto')
+    corpus = _json(root / 'inputs/corpus_manifest.json')
+    corpus_checksums = corpus.get('artifact_checksums')
+    required_inputs = {'m2/bibtex.parquet', 'm1/references.parquet',
+                       'manual_publications.json', 'manual_evidence_checks.json',
+                       'quality/publications.parquet'}
+    if not isinstance(corpus_checksums, dict) or required_inputs - corpus_checksums.keys():
+        raise ValueError('Corpus checksum coverage missing required freeze inputs')
+    if any(checksums.get('inputs/' + name) != digest for name, digest in corpus_checksums.items()):
+        raise ValueError('Corpus checksums differ from freeze receipts')
+    _checked_files(root / 'inputs', corpus_checksums)
+    fingerprint = manifest.get('candidate_pool_sha256')
+    if not fingerprint or any(value != fingerprint for value in (
+            automatic.get('candidate_pool_sha256'), corpus.get('candidate_pool_sha256'))):
+        raise ValueError('Frozen auto and corpus fingerprints differ')
     return manifest
 
 
