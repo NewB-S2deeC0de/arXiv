@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>From arXiv Crawl to Publication-Level Citation Matching</title>
+<style>
+  @page { size: 419.905mm 593.972mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    color: #16243a;
+    background: #ffffff;
+    font-size: 12.6pt;
+    line-height: 1.32;
+  }
+  .page {
+    width: 419.905mm;
+    height: 593.972mm;
+    padding: 10mm;
+    display: flex;
+    flex-direction: column;
+    gap: 4mm;
+    overflow: hidden;
+  }
+  header {
+    height: 52mm;
+    background: #10243a;
+    color: #ffffff;
+    border-radius: 3mm;
+    padding: 7mm 9mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .eyebrow {
+    font-size: 10.2pt;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: #8fd4d1;
+    margin-bottom: 2.5mm;
+  }
+  h1 {
+    font-size: 32pt;
+    line-height: 1.04;
+    margin: 0 0 2.5mm;
+    max-width: 290mm;
+  }
+  .subtitle { font-size: 14pt; color: #d7e2ee; margin: 0; }
+  .badge {
+    width: 72mm;
+    border: 0.6mm solid #8fd4d1;
+    border-radius: 2mm;
+    padding: 4mm;
+    text-align: center;
+  }
+  .badge .k { font-size: 9.5pt; letter-spacing: .12em; color: #8fd4d1; }
+  .badge .v { font-size: 12pt; font-weight: bold; margin-top: 2mm; }
+  .badge .s { font-size: 9.6pt; color: #d7e2ee; margin-top: 1.5mm; }
+
+  .pipeline {
+    height: 29mm;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2.5mm;
+  }
+  .stage {
+    background: #eef3f7;
+    border-top: 1.2mm solid #0f8b8d;
+    border-radius: 1.5mm;
+    padding: 3.2mm;
+    text-align: center;
+  }
+  .stage b { display: block; font-size: 11.4pt; color: #10243a; }
+  .stage span { display: block; font-size: 9.4pt; color: #5a6b80; margin-top: 1mm; }
+  .stage em { display: block; font-style: normal; font-size: 8.6pt; color: #0f8b8d; margin-bottom: 1mm; }
+
+  main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5mm;
+  }
+  .col { display: flex; flex-direction: column; gap: 4mm; min-height: 0; }
+  .card {
+    background: #ffffff;
+    border: 0.35mm solid #d5dde5;
+    border-radius: 2mm;
+    padding: 4mm;
+    overflow: hidden;
+  }
+  .card.accent { border-left: 1.4mm solid #0f8b8d; }
+  .card.warn { border-left: 1.4mm solid #d99a2b; }
+  h2 {
+    font-size: 15pt;
+    line-height: 1.1;
+    color: #10243a;
+    margin: 0 0 3mm;
+    padding-bottom: 2mm;
+    border-bottom: 0.35mm solid #e2e8ee;
+  }
+  h3 { font-size: 11.2pt; color: #0f6f72; margin: 3mm 0 1.5mm; }
+  p { margin: 0 0 2.5mm; }
+  ul { margin: 0; padding-left: 5mm; }
+  li { margin-bottom: 1.8mm; }
+  .muted { color: #5a6b80; font-size: 10.2pt; }
+  .tiny { font-size: 9.3pt; color: #5a6b80; line-height: 1.25; }
+  code {
+    font-family: Consolas, monospace;
+    font-size: 9.4pt;
+    background: #f3f6f8;
+    padding: 0.3mm 1mm;
+    border-radius: 0.8mm;
+  }
+  .kv { width: 100%; border-collapse: collapse; font-size: 10.2pt; }
+  .kv td { padding: 1.4mm 1mm; border-bottom: 0.25mm solid #edf1f4; vertical-align: top; }
+  .kv td:first-child { color: #0f6f72; font-weight: bold; width: 31%; }
+  .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2mm; }
+  .metric {
+    background: #f4f7f9;
+    border-radius: 1.4mm;
+    padding: 2.6mm;
+  }
+  .metric b { display: block; font-size: 15pt; color: #10243a; }
+  .metric span { font-size: 8.8pt; color: #5a6b80; }
+  .bar { height: 8mm; display: flex; border-radius: 1.2mm; overflow: hidden; margin: 2.5mm 0 1.5mm; }
+  .bar div { display: flex; align-items: center; justify-content: center; color: white; font-size: 8.4pt; font-weight: bold; }
+  .b1 { background: #0f8b8d; width: 25.2%; }
+  .b2 { background: #4c6f92; width: 74.6%; }
+  .b3 { background: #d99a2b; width: 0.2%; min-width: 2mm; color: #10243a !important; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2.5mm; font-size: 9.2pt; }
+  .dot { display: inline-block; width: 2.4mm; height: 2.4mm; border-radius: 50%; margin-right: 1.2mm; }
+  .note {
+    background: #fff7e8;
+    border-left: 1.2mm solid #d99a2b;
+    padding: 2.4mm 3mm;
+    border-radius: 1mm;
+    font-size: 9.6pt;
+  }
+  footer {
+    height: 45mm;
+    background: #10243a;
+    color: #ffffff;
+    border-radius: 3mm;
+    padding: 5mm 7mm;
+    display: grid;
+    grid-template-columns: 1.1fr 1.4fr 1fr;
+    gap: 7mm;
+  }
+  footer h2 { color: #8fd4d1; border-bottom-color: #35506b; font-size: 12.5pt; margin-bottom: 2mm; }
+  footer p, footer li { font-size: 9.8pt; color: #d7e2ee; }
+  footer ul { padding-left: 4.5mm; }
+  footer li { margin-bottom: 1mm; }
+  .repo { font-size: 9.4pt; color: #8fd4d1; word-break: break-all; }
+  .tag {
+    display: inline-block;
+    background: #0f8b8d;
+    color: white;
+    border-radius: 1mm;
+    padding: 0.5mm 1.6mm;
+    font-size: 8.6pt;
+    margin: 0 1mm 1mm 0;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div>
+      <div class="eyebrow">Milestone 1–3 · E1 candidate pool · reproducible research pipeline</div>
+      <h1>From arXiv Crawl to Publication-Level Citation Matching</h1>
+      <p class="subtitle">A reproducible M1–M3 pipeline for building grounded citation links</p>
+    </div>
+    <div class="badge">
+      <div class="k">STATUS</div>
+      <div class="v">Pipeline verified</div>
+      <div class="s">Final ground truth pending group merge</div>
+    </div>
+  </header>
+
+  <section class="pipeline">
+    <div class="stage"><em>01</em><b>M1 crawl + export</b><span>version-aware, resumable, checksummed</span></div>
+    <div class="stage"><em>02</em><b>M2 BibTeX parse</b><span>hierarchy + leaves recovery</span></div>
+    <div class="stage"><em>03</em><b>E1 candidate pool</b><span>publication-scoped pairs</span></div>
+    <div class="stage"><em>04</em><b>M3 decisions</b><span>heuristic + manual + review</span></div>
+    <div class="stage"><em>05</em><b>Ground truth</b><span>merge, quotas, seed-42 split</span></div>
+  </section>
+
+  <main>
+    <div class="col">
+      <section class="card accent">
+        <h2>Problem &amp; research questions</h2>
+        <p>BibTeX entries cite papers without reliable target IDs. Global string matching creates false links; the link must stay inside the citing publication.</p>
+        <ul>
+          <li><b>RQ1.</b> Can we build publication-scoped candidate pools without letting similarity filter the pool?</li>
+          <li><b>RQ2.</b> Can a deterministic heuristic plus human review produce split-ready labels?</li>
+          <li><b>RQ3.</b> How do we prevent label leakage between manual and auto publication pools?</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>Data foundation</h2>
+        <table class="kv">
+          <tr><td>M1</td><td>Discovery, per-version metadata, source payloads and S2 references; journal/checkpoint, attempts, cooldown, export manifest and <code>_SUCCESS</code>.</td></tr>
+          <tr><td>M2</td><td>BibTeX recovered from TeX bundles via <code>gather.py</code>, <code>hierarchy.py</code>, <code>leaves.py</code>.</td></tr>
+          <tr><td>Snapshot</td><td>All labels carry a candidate-pool fingerprint; changed inputs require a new progress file or deliberate review.</td></tr>
+        </table>
+        <div class="note">Integrity ≠ accuracy: recovery passed full-table checks, but checkpoint still records 766 failed, 575 empty and 6,990 parsed versions out of 8,357.</div>
+      </section>
+
+      <section class="card accent">
+        <h2>Engineering safeguards</h2>
+        <ul>
+          <li>Single-file plain TeX sources accepted; regression test added (13 tests passed).</li>
+          <li>Failed-job retry uses safe <code>.get()</code>; active lock and stale takeover prevent double writers.</li>
+          <li>Pairs written in 65,536-row batches; auto writer batches 1,024 labels / 8,192 evidence rows.</li>
+          <li>Atomic replace, lock file, schema validation and completion markers on every output.</li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card accent">
+        <h2>E1 candidate pool design</h2>
+        <p>The pool is a Cartesian product of BibTeX entries × references <b>within each publication</b>. No confidence, ranking or similarity is used to hide candidates.</p>
+        <table class="kv">
+          <tr><td>Query key</td><td><code>(arxiv_id, citation_key)</code></td></tr>
+          <tr><td>Target key</td><td><code>(arxiv_id, ref_arxiv_id)</code></td></tr>
+          <tr><td>Output</td><td><code>entries</code>, <code>references</code>, <code>summary</code>, <code>candidate_pairs</code>, <code>_SUCCESS</code></td></tr>
+          <tr><td>Zero candidates</td><td>Kept as an entry; <b>not</b> an automatic no-match label.</td></tr>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>Decision policy: <code>doi_or_title_surname_v2</code></h2>
+        <table class="kv">
+          <tr><td>DOI match</td><td>Accept as matched candidate.</td></tr>
+          <tr><td>Two DOIs differ</td><td>Reject that candidate; no title fallback.</td></tr>
+          <tr><td>DOI missing</td><td>Title token-sort ratio ≥ 0.85 plus shared surname.</td></tr>
+          <tr><td>Ambiguous</td><td>Multiple qualifying candidates or malformed DOI → <code>needs_review</code>.</td></tr>
+          <tr><td>No evidence</td><td>Confirmed <code>no_match</code> only after the scoped pool is checked.</td></tr>
+        </table>
+        <p class="tiny">Title normalization: Unicode NFKD, diacritics removed, casefold, token sort, SequenceMatcher ratio. Year is not a match condition in this mission.</p>
+      </section>
+
+      <section class="card">
+        <h2>Human-in-the-loop protocol</h2>
+        <ul>
+          <li>4 members × 5 publications × 20 entries = <b>400 labels</b>.</li>
+          <li>Search distinctive title words, authors, arXiv ID or DOI; open <b>Xem tất cả</b> before no-match.</li>
+          <li>No matcher confidence is displayed; <b>Chưa chắc / Tiếp</b> defers and does not save a label.</li>
+          <li>Review resolves only unresolved auto cases and cannot overwrite a saved decision.</li>
+        </ul>
+        <div class="note">82 of 300 planned manual entries lacked title and 99 lacked authors — source context is required before concluding.</div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card accent">
+        <h2>Verified scale <span class="muted">(real run, snapshot 8d75eb6e)</span></h2>
+        <div class="metrics">
+          <div class="metric"><b>5,000</b><span>publications M1</span></div>
+          <div class="metric"><b>196,178</b><span>BibTeX entries M2</span></div>
+          <div class="metric"><b>2,885</b><span>publications with BibTeX</span></div>
+          <div class="metric"><b>89,961</b><span>references with arXiv ID</span></div>
+          <div class="metric"><b>5,600,665</b><span>same-publication candidate pairs</span></div>
+          <div class="metric"><b>2,584</b><span>eligible publications</span></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Automatic run &amp; decisions</h2>
+        <div class="metrics">
+          <div class="metric"><b>499</b><span>publications processed</span></div>
+          <div class="metric"><b>31,808</b><span>entries decided</span></div>
+          <div class="metric"><b>919,235</b><span>pairs examined</span></div>
+          <div class="metric"><b>37</b><span>needs review</span></div>
+        </div>
+        <div class="bar">
+          <div class="b1">8,018 matched</div>
+          <div class="b2">23,753 no_match</div>
+          <div class="b3">37</div>
+        </div>
+        <div class="legend">
+          <span><i class="dot" style="background:#0f8b8d"></i>matched</span>
+          <span><i class="dot" style="background:#4c6f92"></i>no_match</span>
+          <span><i class="dot" style="background:#d99a2b"></i>needs_review</span>
+        </div>
+        <p class="tiny">These are workflow decisions, not accuracy measurements. No partition is produced until merge and review pass.</p>
+      </section>
+
+      <section class="card warn">
+        <h2>Evaluation contract</h2>
+        <ul>
+          <li>Manual pool: ≥ 20 publications, ≥ 400 valid labels for 4 members.</li>
+          <li>Auto pool: <code>max(2m, ceil((N−M)/10))</code> publications; N is the full corpus, M the manual count.</li>
+          <li>Conflicting labels block all output; duplicates agreeing are merged with audit trail.</li>
+          <li>Seed 42 split by publication hash: valid/test get <code>m</code> manual + <code>m</code> auto each; remainder train.</li>
+        </ul>
+        <div class="note">Only <code>status: ready</code> with <code>_SUCCESS</code> permits use of <code>groundtruth.parquet</code> and <code>publication_split.parquet</code>.</div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div>
+      <h2>Contributions</h2>
+      <span class="tag">plain-TeX source fix</span>
+      <span class="tag">resumable crawl</span>
+      <span class="tag">publication-scoped pool</span>
+      <span class="tag">deterministic matcher</span>
+      <span class="tag">fingerprint-checked labels</span>
+      <p class="repo">github.com/NewB-S2deeC0de/arXiv · branch origin/M3_E1 · issue #59</p>
+    </div>
+    <div>
+      <h2>Limitations</h2>
+      <ul>
+        <li>M2 parse quality is not certified by the integrity check; missing metadata needs source review.</li>
+        <li>M1 export has no DOI columns; DOI rules need a supplementary papers table.</li>
+        <li><code>no_match</code> means absent from this publication's pool, not absent from arXiv.</li>
+        <li>Final label quality cannot be claimed before the 4-member merge completes.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Next steps</h2>
+      <ul>
+        <li>Collect 4 manual label files + plans with matching fingerprint.</li>
+        <li>Run auto on non-manual publications; resolve all <code>needs_review</code>.</li>
+        <li>Run <code>groundtruth --members 4 --seed 42</code>; check report.</li>
+        <li>Only then report accuracy and freeze the split.</li>
+      </ul>
+    </div>
+  </footer>
+</div>
+</body>
+</html>
