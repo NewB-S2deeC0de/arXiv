@@ -21,11 +21,12 @@
 ```
 
 ## SHA-256
-- PDF: `39E1F9AD0B2D012FFA89424D2714FFAD84354161A6279455874099F9636C6444`
-- HTML: `F291F7265E20376C0BDA070A82DBE46303E07BEB3D019DC75C372491EDF36DB9`
-- PNG: `DFAEAD1C0F252B1A30063F9E08E0F6ABCC3D54EDA62321B1D01C12FF76E5400C`
+- PDF: `93C2C11D7D9135271AA994BEB6C638B3F1CC1BDAEA311F27288A8111083D5857`
+- HTML: `7A79E1A131DAC014F727AD29E90A13DD12C7DB3A3812796406339869CCFCA105`
+- PNG: `41EF6473C3FEAB5A1225C5597CB19F816EC687544770D5A4BE23DCE2FD5DC2C0`
 
 ## Verification performed
 - 1 page; all expected section headings present in extracted PDF text.
-- Max text bounds: x = 1151.7 pt / 1189.9 pt page width; y = 1627.3 pt / 1684.1 pt page height.
+- Max text bounds: x = 1150.3 pt / 1189.9 pt page width; y = 1628.1 pt / 1684.1 pt page height.
+- Largest internal vertical gap after the layout fix: 39.6 pt (~14 mm), remaining as intentional section spacing.
 - No external network assets; poster renders offline.

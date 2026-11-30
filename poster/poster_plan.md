@@ -12,13 +12,14 @@
 3. Left column: problem + research questions + data foundation.
 4. Middle column: E1 method + heuristic policy + manual protocol.
 5. Right column: verified scale table + decision mix + evaluation design.
-6. Bottom band: contributions, limitations, next steps, QR/text link.
+6. Full-width synthesis band: decision funnel, split trust, risks and mitigations.
+7. Bottom band: contributions, limitations, next steps, repo/text link.
 
 ## Visual system
 - Palette: deep navy `#10243a`, teal `#0f8b8d`, amber `#d99a2b`, light gray `#f4f6f8`.
-- Type: Arial/Helvetica sans-serif; title 40 pt, section headings 17–18 pt, body 13–14 pt, captions 10–11 pt.
+- Type: Arial/Helvetica sans-serif; title 32 pt, section headings 15 pt, body 13.2 pt, captions 10 pt.
 - Components: numbered cards, thin rule dividers, metric tiles, stacked decision bar, two-column tables.
-- Spacing: 10 mm page margin, 6 mm gutter, 5 mm card padding.
+- Spacing: 10 mm page margin, 5 mm gutter, 4.5 mm card padding; largest internal gap after layout fix ~14 mm.
 - Accessibility: dark text on light backgrounds, no color-only meaning, labels on every chart segment.
 
 ## Acceptance checklist
