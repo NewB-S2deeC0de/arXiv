@@ -462,3 +462,13 @@ Chạy test offline của E2:
 ```bash
 python -m pytest -q tests/test_matching_features.py tests/test_matching_model.py
 ```
+
+## Chuẩn bị report M1 từ bốn frozen range
+
+Dùng [notebooks/prepare_m1_report.ipynb](notebooks/prepare_m1_report.ipynb).
+Hướng dẫn Colab từng cell, config hai range xuyên tháng, chọn export, xử lý
+shortcut và chuyển bundle an toàn nằm ở
+[docs/prepare-m1-report.md](docs/prepare-m1-report.md).
+[Metric dictionary](docs/m1-metric-dictionary.md) ghi công thức và các khoảng
+trống so với rubric. Mặc định dry-run; không crawl, sửa dữ liệu hay tự commit/push.
+Kiểm định bốn dataset thật đang chờ người dùng chạy Colab và review audit.

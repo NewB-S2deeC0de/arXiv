@@ -9,3 +9,6 @@ __pycache__/
 docs/*
 
 scratch
+# Reproducible M1 report documentation is part of the source deliverable.
+!docs/prepare-m1-report.md
+!docs/m1-metric-dictionary.md
