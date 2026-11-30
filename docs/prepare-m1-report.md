@@ -142,3 +142,24 @@ Handoff chỉ chấp nhận đúng bốn thư mục per_range, mỗi thư mục 
 và distributions.json đã có checksum trong complete.json. File lạ/symlink bị
 chặn. Bytes được copy phải khớp checksum của marker; lỗi copy xóa đích mới
 không hoàn tất, không ghi đè đích cũ. Vẫn review bundle trước khi công khai.
+
+
+## Follow-up 5bc685e
+
+Nếu dùng auto-selection và audit cache, publish sẽ đối chiếu lại inventory nhẹ
+(tên thư mục export trực tiếp và target đã resolve). Candidate thêm/xóa/đổi target
+sau preflight làm audit mất hiệu lực; chạy lại preflight và review lựa chọn.
+Explicit override vẫn không scan nội dung các export không được chọn. Checksum
+input và readback output tiếp tục bắt buộc.
+
+Với receipt coverage khớp digest, wait event không phải JSON object hoặc có
+elapsed_seconds/seconds âm, NaN, vô hạn hay không phải số sẽ cho unverified/null;
+không nới điều kiện coverage để nhận các số liệu này. Discovery span cũng không
+được suy từ log lỗi; run bị loại được ghi trong provenance. Quy tắc chặn số đo
+RAM/source/wall time không hợp lệ vẫn giữ nguyên.
+
+Acceptance dữ liệu thật vẫn cần chạy Colab với cả bốn export được chọn rõ ràng,
+monthly bounds có nguồn xác minh và writer đã dừng. Kiểm tra status totals,
+weighted means, historical waits null, checksum complete.json và đúng 12 file
+handoff (4 top-level + 2 cho mỗi range). Ghi validation_io và progress thực tế;
+không suy ETA hay tốc độ Drive từ các test synthetic trên máy local.

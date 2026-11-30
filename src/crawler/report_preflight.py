@@ -264,6 +264,18 @@ def _request_identity(specs, expected_total, frozen_confirmed):
             'expected_total': expected_total, 'frozen_confirmed': frozen_confirmed}
 
 
+def _candidate_inventory(root):
+    """Cheap automatic-selection receipt: immediate directory names and targets."""
+    return {child.name: str(child.resolve(strict=True))
+            for child in sorted((root / 'exports').iterdir()) if child.is_dir()}
+
+
+def _check_candidate_inventory(spec, row):
+    if not spec.get('export'):
+        require(row.get('candidate_inventory') == _candidate_inventory(Path(spec['runtime'])),
+                'Candidate inventory changed; rerun preflight and review selection')
+
+
 def preflight(specs, *, expected_total, frozen_confirmed=False, progress=None):
     require(len(specs) == 4 and {s['key'] for s in specs} == set(RANGES), 'Exactly four expected ranges required')
     roots = [Path(s['runtime']).resolve(strict=True) for s in specs]
@@ -280,6 +292,8 @@ def preflight(specs, *, expected_total, frozen_confirmed=False, progress=None):
                     'Range bounds do not match assignment')
             require(bool(spec.get('authority')), 'Document authoritative config/assignment source')
             before = runtime_state(root)
+            if not spec.get('export'):
+                row['candidate_inventory'] = _candidate_inventory(root)
             for child in sorted((root / 'exports').iterdir()):
                 if not child.is_dir():
                     continue
@@ -307,6 +321,7 @@ def preflight(specs, *, expected_total, frozen_confirmed=False, progress=None):
             physical = (root / 'exports' / chosen['export']).resolve(strict=True)
             require(physical not in all_exports, 'Duplicate physical export paths')
             all_ids.update(ids); all_runs.update(runs); all_exports.add(physical)
+            _check_candidate_inventory(spec, row)
             require(before == runtime_state(root), 'Runtime changed: request frozen snapshot')
             audit['runtime_receipts'][spec['key']] = before
             row.update(selected=chosen['export'], rationale='Explicit override validated' if override else 'Only candidate; operator final-snapshot attestation')
@@ -403,6 +418,8 @@ def publish(specs, output_root, *, expected_total, frozen_confirmed, code_root,
     require(audit.get('request_identity') == _request_identity(specs, expected_total, frozen_confirmed),
             'Preflight request changed; rerun preflight')
     require(audit['ready'], json.dumps(audit['errors']))
+    for spec, row in zip(specs, audit['ranges']):
+        _check_candidate_inventory(spec, row)
     output_root = Path(output_root).resolve()
     for spec in specs:
         root = Path(spec['runtime']).resolve()
@@ -450,6 +467,7 @@ def publish(specs, output_root, *, expected_total, frozen_confirmed, code_root,
                     (bool(values) and mean is not None and math.isclose(sum(values) / len(values), mean)),
                     'Distribution mean mismatch')
         for spec, row in zip(specs, audit['ranges']):
+            _check_candidate_inventory(spec, row)
             require(runtime_state(Path(spec['runtime']).resolve()) == audit['runtime_receipts'][spec['key']], 'Runtime changed during aggregation')
             chosen = next(c for c in row['candidates'] if c['export'] == row['selected'])
             export = Path(spec['runtime']) / 'exports' / row['selected']
@@ -473,6 +491,8 @@ def publish(specs, output_root, *, expected_total, frozen_confirmed, code_root,
         shutil.copytree(stage, snapshot)
         for name, checksum in checksums.items():
             require(digest(snapshot / name) == checksum, f'Publication readback failed: {name}')
+        for spec, row in zip(specs, audit['ranges']):
+            _check_candidate_inventory(spec, row)
         atomic_json(snapshot / 'complete.json', {'checksums': checksums, 'complete': True})
         verify_snapshot(snapshot)
         return snapshot

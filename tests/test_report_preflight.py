@@ -89,6 +89,7 @@ def test_four_weighted_publication_reproducible(four, tmp_path):
     assert rp.verify_snapshot(a)['complete']
     names = rp.handoff(a,tmp_path/'public')
     assert 'audit.json' not in names
+    assert len(names) == 12
     assert str(tmp_path) not in (a/'provenance.json').read_text()
     with pytest.raises(ValueError,match='already exists'):
         rp.handoff(a,tmp_path/'public')
@@ -490,3 +491,93 @@ def test_failed_handoff_copy_removes_only_new_destination(four,tmp_path,monkeypa
         rp.handoff(snapshot,tmp_path/'public')
     assert not (tmp_path/'public').exists()
     assert rp.verify_snapshot(snapshot)['complete']
+
+
+@pytest.mark.parametrize('field', ['elapsed_seconds', 'seconds', 'event_object'])
+@pytest.mark.parametrize('invalid', [-1, float('nan'), 'bad', None, []])
+def test_malformed_wait_logs_do_not_abort_report(four, tmp_path, field, invalid):
+    spec = four[0]; root = Path(spec['runtime'])
+    path = root/'logs/run0/events.jsonl'; path.parent.mkdir(parents=True)
+    base = dict(run_id='run0', service='arxiv', wait_category='rate_limit', reason='retry',
+                job=[rp.generate_ids(**spec['range'])[0], 0, 'discovery', 0])
+    events = [dict(base, event='waiting', elapsed_seconds=0),
+              dict(base, event='wait_end', elapsed_seconds=2, seconds=2)]
+    if field == 'event_object':
+        events[1] = invalid
+    else:
+        events[1][field] = invalid
+    path.write_text(''.join(json.dumps(e)+'\n' for e in events))
+    set_runs(spec, [dict(run_id='run0', wall_seconds=10, incomplete=False,
+        wait_events_coverage=dict(complete=True, unit='seconds', event_count=2, sha256=digest(path)))])
+    local_receipt(spec)
+    summary = rp.prepare_report(root/'exports/final', [root], tmp_path/'single')
+    assert summary['performance']['api_wait_seconds']['total_rate_limit_seconds'] is None
+    assert not summary['performance']['api_wait_coverage_complete']
+    assert summary['provenance']['wait_event_evidence']['run0'].startswith('unverified')
+    if field in ('elapsed_seconds', 'event_object'):
+        assert summary['performance']['discovery_observed_span_seconds'] is None
+        assert summary['provenance']['run_ids_with_invalid_discovery_logs'] == ['run0']
+
+
+def test_cached_auto_selection_rejects_new_candidate(four, tmp_path):
+    audit = check(four)
+    root = Path(four[0]['runtime'])
+    shutil.copytree(root/'exports/final', root/'exports/another')
+    with pytest.raises(ValueError, match='Candidate inventory changed'):
+        rp.publish(four, tmp_path/'out', expected_total=10, frozen_confirmed=True,
+                   code_root=Path(__file__).parents[1], preflight_audit=audit)
+    assert not (tmp_path/'out').exists()
+
+
+def test_explicit_cached_selection_ignores_unselected_candidate(four, tmp_path, monkeypatch):
+    for spec in four:
+        spec['export'] = 'final'
+    audit = check(four)
+    root = Path(four[0]['runtime'])
+    (root/'exports/another').mkdir()
+    (root/'exports/another/manifest.json').write_text('broken')
+    def no_inventory(*args): raise AssertionError('Override must not scan candidate inventory')
+    monkeypatch.setattr(rp, '_candidate_inventory', no_inventory)
+    snapshot = rp.publish(four, tmp_path/'out', expected_total=10, frozen_confirmed=True,
+                          code_root=Path(__file__).parents[1], preflight_audit=audit)
+    assert rp.verify_snapshot(snapshot)['complete']
+
+
+def test_auto_selection_inventory_changed_during_aggregation(four, tmp_path, monkeypatch):
+    audit = check(four)
+    original = rp.prepare_combined_report
+    def add_candidate(*args, **kwargs):
+        result = original(*args, **kwargs)
+        (Path(four[0]['runtime'])/'exports/new').mkdir()
+        return result
+    monkeypatch.setattr(rp, 'prepare_combined_report', add_candidate)
+    with pytest.raises(ValueError, match='Candidate inventory changed'):
+        rp.publish(four, tmp_path/'out', expected_total=10, frozen_confirmed=True,
+                   code_root=Path(__file__).parents[1], preflight_audit=audit)
+    assert not list((tmp_path/'out').rglob('complete.json'))
+
+
+def test_candidate_added_during_output_copy_prevents_completion(four, tmp_path, monkeypatch):
+    original = rp.shutil.copytree
+    def copy_then_add(*args, **kwargs):
+        result = original(*args, **kwargs)
+        (Path(four[0]['runtime'])/'exports/new').mkdir(exist_ok=True)
+        return result
+    monkeypatch.setattr(rp.shutil, 'copytree', copy_then_add)
+    with pytest.raises(ValueError, match='Candidate inventory changed'):
+        rp.publish(four, tmp_path/'out', expected_total=10, frozen_confirmed=True,
+                   code_root=Path(__file__).parents[1])
+    assert not list((tmp_path/'out').rglob('complete.json'))
+
+
+def test_preflight_records_checksum_timings_and_phase_logs(four):
+    messages = []
+    audit = rp.preflight(four, expected_total=10, frozen_confirmed=True, progress=messages.append)
+    assert audit['ready']
+    for row in audit['ranges']:
+        chosen = next(c for c in row['candidates'] if c['export'] == row['selected'])
+        assert chosen['validation_io']['elapsed_seconds'] >= 0
+        assert chosen['validation_io']['checksum_bytes'] > 0
+        assert chosen['validation_io']['checksum_files'] == len(chosen['manifest']['checksums'])
+    assert any('checksum' in message for message in messages)
+    assert any('decode' in message for message in messages)

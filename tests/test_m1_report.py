@@ -2,6 +2,7 @@ import csv
 import json
 from pathlib import Path
 
+import pytest
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -167,3 +168,36 @@ def test_wait_events_preserve_measured_zero_and_unverified_missing_log(tmp_path)
     assert _wait_evidence(directory,'r',receipt)[0]['total_rate_limit_seconds']==0
     path.unlink()
     assert _wait_evidence(directory,'r',receipt)[0]['total_rate_limit_seconds'] is None
+
+
+@pytest.mark.parametrize('field', ['elapsed_seconds', 'seconds'])
+@pytest.mark.parametrize('invalid', [-1, float('nan'), float('inf'), 'bad', None, {}, 10**400])
+def test_malformed_wait_measurements_are_unverified(tmp_path, field, invalid):
+    from crawler.m1_report import _wait_evidence
+    directory = tmp_path/'metrics/r'; directory.mkdir(parents=True)
+    path = tmp_path/'logs/r/events.jsonl'; path.parent.mkdir(parents=True)
+    base = dict(run_id='r', service='arxiv', wait_category='rate_limit', reason='retry')
+    events = [dict(base, event='waiting', elapsed_seconds=0),
+              dict(base, event='wait_end', elapsed_seconds=2, seconds=2)]
+    events[1][field] = invalid
+    path.write_text(''.join(json.dumps(e)+'\n' for e in events))
+    receipt = dict(incomplete=False, wait_events_coverage=dict(
+        complete=True, unit='seconds', event_count=2, sha256=digest(path)))
+    waits, reason = _wait_evidence(directory, 'r', receipt)
+    assert reason == 'unverified: malformed wait log'
+    assert waits['total_rate_limit_seconds'] is None
+    assert waits['arxiv']['rate_limit_seconds'] is None
+    assert waits['effective_crawler_seconds'] is None
+
+
+@pytest.mark.parametrize('event', [None, [], 'text', 123, {}])
+def test_malformed_wait_event_objects_are_unverified(tmp_path, event):
+    from crawler.m1_report import _wait_evidence
+    directory = tmp_path/'metrics/r'; directory.mkdir(parents=True)
+    path = tmp_path/'logs/r/events.jsonl'; path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(event)+'\n')
+    receipt = dict(incomplete=False, wait_events_coverage=dict(
+        complete=True, unit='seconds', event_count=1, sha256=digest(path)))
+    waits, reason = _wait_evidence(directory, 'r', receipt)
+    assert reason == 'unverified: malformed wait log'
+    assert waits['total_rate_limit_seconds'] is None

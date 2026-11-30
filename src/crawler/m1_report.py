@@ -60,6 +60,8 @@ def _wait_evidence(directory, run_id, receipt):
         with path.open(encoding='utf8') as stream:
             for line in stream:
                 event = json.loads(line)
+                if not isinstance(event, dict):
+                    return empty, 'unverified: malformed wait log'
                 count += 1
                 elapsed = _measurement(event['elapsed_seconds'], 'wait event elapsed_seconds')
                 if event.get('run_id') != run_id or elapsed < last_elapsed:
@@ -81,7 +83,7 @@ def _wait_evidence(directory, run_id, receipt):
                         return empty, 'unverified: unmatched or duplicate wait end'
                     pending.remove(key)
                     totals[service][category + '_seconds'] += _measurement(event['seconds'], 'wait seconds')
-    except (KeyError, TypeError, json.JSONDecodeError):
+    except (KeyError, TypeError, ValueError, OverflowError):
         return empty, 'unverified: malformed wait log'
     if pending or count != coverage['event_count']:
         return empty, 'unverified: incomplete wait log'
@@ -186,6 +188,7 @@ def prepare_report(export_dir, runtime_roots, output_dir, *, scan_storage=False,
     rss_duration = 0.0
     per_paper = defaultdict(float)
     discovery_spans = []
+    invalid_discovery_logs = []
     resource_runs = set()
     resource_samples = 0
     assigned_ids = {row['arxiv_id'] for row in papers}
@@ -224,18 +227,24 @@ def prepare_report(export_dir, runtime_roots, output_dir, *, scan_storage=False,
         log_file = directory.parent.parent / 'logs' / run_id / 'events.jsonl'
         if log_file.exists():
             lower = upper = None
+            valid_discovery_log = True
             with log_file.open(encoding='utf8') as stream:
                 for line in stream:
                     try:
                         event = json.loads(line)
-                    except ValueError:
-                        continue  # Interrupted final line.
-                    jobs = event.get('jobs') or [event.get('job')]
-                    if any(job and len(job) >= 3 and job[2] == 'discovery' for job in jobs):
-                        value = _measurement(event['elapsed_seconds'], 'discovery elapsed_seconds')
-                        lower = value if lower is None else min(lower, value)
-                        upper = value if upper is None else max(upper, value)
-            if lower is not None:
+                        if not isinstance(event, dict):
+                            raise ValueError('Event must be an object')
+                        jobs = event.get('jobs') or [event.get('job')]
+                        if any(job and len(job) >= 3 and job[2] == 'discovery' for job in jobs):
+                            value = _measurement(event['elapsed_seconds'], 'discovery elapsed_seconds')
+                            lower = value if lower is None else min(lower, value)
+                            upper = value if upper is None else max(upper, value)
+                    except (KeyError, TypeError, ValueError, OverflowError):
+                        valid_discovery_log = False
+                        break
+            if not valid_discovery_log:
+                invalid_discovery_logs.append(run_id)
+            elif lower is not None:
                 discovery_spans.append(upper - lower)
 
     starts = [_iso(row.get('started_at')) for row in runs.values()]
@@ -278,6 +287,7 @@ def prepare_report(export_dir, runtime_roots, output_dir, *, scan_storage=False,
                        'run_ids_with_local_receipts': sorted(run_dirs),
                        'run_ids_with_resource_intervals': sorted(resource_runs),
                        'wait_event_evidence': wait_evidence,
+                       'run_ids_with_invalid_discovery_logs': sorted(invalid_discovery_logs),
                        'historical_wait_summary_scope': 'Unverified cumulative values remain only in frozen run_metrics.json'},
         'coverage': {'assigned_papers': assigned, 'exported_papers': manifest['papers'],
                      'paper_export_rate': rate(manifest['papers'], assigned),
@@ -337,7 +347,7 @@ def prepare_report(export_dir, runtime_roots, output_dir, *, scan_storage=False,
             'Session disk peak is touched-path logical bytes, not historical whole-dataset peak.',
             'Canonical data tree size includes retained caches/history and is a final-state measurement, not peak usage.',
             'Per-paper observed spans may include waiting and overlap across workers; session-wall / assigned is available only with complete wall-time coverage.',
-            'Discovery observed span may include waits and concurrent S2 work.',
+            'Discovery observed span may include waits and concurrent S2 work; malformed optional logs are excluded and flagged in provenance.',
             'RSS peaks are sampled; only positive resource intervals contribute to the weighted mean.',
             'active_wall_seconds sums measured sessions/checkpoints only; the per-assigned mean is null if wall times are missing or a contributing session is explicitly incomplete.',
             'Historical wait summaries may recursively accumulate earlier sessions; they are not report-ready measurements.',
