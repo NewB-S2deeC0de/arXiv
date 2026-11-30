@@ -331,7 +331,7 @@ def _checked_files(root, checksums):
 
 
 def verify_freeze(root):
-    from .auto_matcher import verify_auto_output
+    from .auto_matcher import verify_auto_output, verify_implementation
 
     root = Path(root)
     if not (root / '_SUCCESS').is_file():
@@ -360,6 +360,8 @@ def verify_freeze(root):
     if set(checksums) != inventory:
         raise ValueError('Freeze checksum coverage differs from the complete artifact inventory')
     _checked_files(root, checksums)
+    config = _json(root / 'source_receipts/run_config.json')
+    verify_implementation(config, archive_root=root / 'implementation', allow_legacy=True)
     automatic = verify_auto_output(root / 'auto')
     corpus = _json(root / 'inputs/corpus_manifest.json')
     corpus_checksums = corpus.get('artifact_checksums')
@@ -393,7 +395,7 @@ def _filter_file(source, target, selected):
 
 
 def freeze_auto(corpus, auto_run, output, *, expected_publications=None):
-    from .auto_matcher import verify_auto_output
+    from .auto_matcher import verify_auto_output, verify_implementation, _implementation_paths
     corpus, auto_run, output = map(Path, (corpus, auto_run, output))
     for source in (corpus, auto_run):
         if not (source / '_SUCCESS').is_file():
@@ -411,9 +413,7 @@ def freeze_auto(corpus, auto_run, output, *, expected_publications=None):
     for name in ('m2/bibtex.parquet', 'm1/references.parquet'):
         if config['input_checksums'].get(str((corpus / name).resolve())) != _digest(corpus / name):
             raise ValueError(f'Run input receipt mismatch: {name}')
-    matcher = Path(__file__).with_name('auto_matcher.py')
-    if _digest(matcher) != config['matcher_implementation_sha256']:
-        raise ValueError('Current matcher differs from the recorded implementation')
+    verify_implementation(config)
 
     quality = pq.read_table(corpus / 'quality/publications.parquet').to_pylist()
     manual = set(_json(corpus / 'manual_publications.json')['publications'])
@@ -511,8 +511,12 @@ def freeze_auto(corpus, auto_run, output, *, expected_publications=None):
         shutil.copyfile(auto_run / name, target)
     code = output / 'implementation'
     code.mkdir()
-    for name in ('auto_matcher.py', 'candidate_pool.py', 'labeling.py', 'groundtruth.py', 'group_tools.py'):
-        shutil.copyfile(Path(__file__).with_name(name), code / name)
+    for name, path in _implementation_paths().items():
+        target = code / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+    verify_implementation(config, archive_root=code)
+    verify_implementation(config)
     _checked_files(corpus, cm['artifact_checksums'])
     if verify_auto_output(auto_run) != summary:
         raise ValueError('Auto receipt changed during freeze')

@@ -526,6 +526,7 @@ def export_group_groundtruth(freeze, output, *, evidence_review=None, exact_reco
         if pq.read_schema(migrated).metadata[b'candidate_pool_sha256'] != fingerprint.encode('ascii'):
             raise ValueError('Migrated fingerprint did not survive Parquet roundtrip')
         manual_paths.append(migrated)
+    case_inventory = []
     for index, item in enumerate(checked_cases):
         case, review = item['case'], item['review']
         evidence = output / 'verification' / f'case-{index:04d}'
@@ -548,6 +549,13 @@ def export_group_groundtruth(freeze, output, *, evidence_review=None, exact_reco
             candidate_pool_sha256=fingerprint, original_manual_sha256=review['original_manual_sha256'],
             original_reviewer_unchanged=True, no_new_human_annotations_created=True,
             verified_entries=item['verified']))
+        relative = evidence.relative_to(output).as_posix()
+        case_inventory.append(dict(source_member=case['source_member'], publication=case['publication'],
+            original_manual=f"originals/{case['source_member']}/{review['original_manual_filename']}",
+            evidence_review=relative + '/original_recovery_review.json',
+            exact_recovery=relative + '/exact_key_recovery.json',
+            acceptance=relative + '/acceptance.json', evidence_source_root=relative))
+    _write_json(output / 'verification/cases.json', dict(schema_version=1, cases=case_inventory))
     _write_json(output / 'manual_migration_receipts.json', migrations)
     pool = build_candidate_pool(bib, refs)
     universe = pq.read_table(corpus / 'm1/papers.parquet', columns=['arxiv_id'])['arxiv_id'].to_pylist()
@@ -563,7 +571,8 @@ def export_group_groundtruth(freeze, output, *, evidence_review=None, exact_reco
     if set(result.report['auto_publications']) != set(_json(freeze / 'selected_publications.json')):
         raise ValueError('Auto selection identity mismatch')
     splits = result.publication_split.to_pylist()
-    summary = dict(schema_version=1, status='ready', members=members, seed=seed,
+    summary = dict(schema_version=2, status='ready', members=members, seed=seed,
+        evidence_cases_path='verification/cases.json',
         candidate_pool_sha256=fingerprint, frozen_input=str(freeze.resolve()),
         publication_population=len(universe), manual_publications=len(owners), manual_entries=len(all_labels),
         auto_publications=manifest['selected_publications'], auto_entries=manifest['labeled_entries'],
@@ -599,6 +608,97 @@ def verify_group_groundtruth(output):
     manifest = _json(output / 'export_manifest.json')
     _checked_files(output, manifest['artifact_checksums'])
     return manifest
+
+
+def assemble_handoff(export, freeze, output):
+    """Reproducibly assemble a new portable release; never edit old releases."""
+    export, freeze, output = map(Path, (export, freeze, output))
+    if output.exists():
+        raise FileExistsError(output)
+    if any(output.resolve().is_relative_to(p.resolve()) or p.resolve().is_relative_to(output.resolve())
+           for p in (export, freeze)):
+        raise ValueError('Portable output must be separate from export and freeze')
+    summary = verify_group_groundtruth(export)
+    frozen = verify_freeze(freeze)
+    if (summary.get('schema_version') != 2 or summary['frozen_input'] != str(freeze.resolve())
+            or summary['candidate_pool_sha256'] != frozen['candidate_pool_sha256']):
+        raise ValueError('Portable assembly requires a matching version 2 group export')
+    corpus = freeze / 'inputs'
+    cm = _json(corpus / 'corpus_manifest.json')
+    output.mkdir(parents=True)
+    support = output / 'e1_handoff'
+    support.mkdir()
+    shutil.copy2(export / 'dataset/groundtruth.parquet', output / 'groundtruth.parquet')
+    for name in ('publication_split.parquet', 'label_audit.parquet', 'validation_report.json'):
+        shutil.copy2(export / 'dataset' / name, support / name)
+    receipts = _json(export / 'manual_migration_receipts.json')
+    for receipt in receipts:
+        member, filename = receipt['source_member'], receipt['filename']
+        for folder, name in (('manual', filename), ('plans', Path(filename).with_suffix('.json').name)):
+            target = support / folder / name
+            target.parent.mkdir(exist_ok=True)
+            if target.exists():
+                raise ValueError('Original member filenames collide in portable release')
+            shutil.copy2(export / 'originals' / member / name, target)
+    shutil.copy2(export / 'manual_migration_receipts.json', support / 'manual_migration_receipts.json')
+    shutil.copytree(export / 'verification', support / 'verification')
+    inventory_path = support / 'verification/cases.json'
+    inventory = _json(inventory_path)
+    for case in inventory['cases']:
+        case['original_manual'] = 'e1_handoff/manual/' + Path(case['original_manual']).name
+        for field in ('evidence_review', 'exact_recovery', 'acceptance', 'evidence_source_root'):
+            case[field] = 'e1_handoff/' + case[field]
+    _write_json(inventory_path, inventory)
+    provenance = support / 'provenance'
+    provenance.mkdir()
+    sources = {
+        'corpus_manifest': corpus / 'corpus_manifest.json', 'freeze_manifest': freeze / 'freeze_manifest.json',
+        'auto_run_config': freeze / 'source_receipts/run_config.json',
+        'auto_run_summary': freeze / 'source_receipts/summary.json',
+        'selection_ledger': freeze / 'publication_selection.parquet',
+        'selected_publications': freeze / 'selected_publications.json',
+        'publication_sources': corpus / 'provenance/publication_sources.parquet',
+        'manual_evidence_holds': corpus / 'manual_evidence_checks.json',
+    }
+    artifacts = {'evidence_cases': 'e1_handoff/verification/cases.json'}
+    for name, source in sources.items():
+        target = provenance / (name + source.suffix)
+        shutil.copy2(source, target)
+        artifacts[name] = target.relative_to(output).as_posix()
+    shutil.copytree(freeze / 'implementation', provenance / 'implementation')
+    config = _json(sources['auto_run_config'])
+    if config.get('schema_version', 1) >= 3:
+        files = {name: (provenance / 'implementation' / name).relative_to(output).as_posix()
+                 for name in config['implementation_checksums']}
+        dependency_file = provenance / 'matcher_dependencies.json'
+        _write_json(dependency_file, dict(schema_version=1, files=files))
+        artifacts['matcher_dependencies'] = dependency_file.relative_to(output).as_posix()
+        artifacts['matcher_implementation'] = files['matching/auto_matcher.py']
+    else:
+        artifacts['matcher_implementation'] = (provenance / 'implementation/auto_matcher.py').relative_to(output).as_posix()
+    manifest = dict(summary, schema_version=3, scope='portable_group_handoff', release_artifacts=artifacts,
+        input_artifacts={name: cm['outputs'][relative] for name, relative in (
+            ('bibtex', 'm2/bibtex.parquet'), ('references', 'm1/references.parquet'), ('papers', 'm1/papers.parquet'))})
+    manifest.pop('artifact_checksums', None)
+    manifest['artifact_checksums'] = {p.relative_to(output).as_posix(): _digest(p)
+        for p in output.rglob('*') if p.is_file()}
+    _write_json(support / 'manifest.json', manifest)
+    (support / '_SUCCESS').write_text(_digest(support / 'manifest.json') + '\n', encoding='ascii')
+    try:
+        return verify_handoff(output, mode='strict', bibtex=corpus / 'm2/bibtex.parquet',
+            references=corpus / 'm1/references.parquet', papers=corpus / 'm1/papers.parquet')
+    except BaseException:
+        (support / '_SUCCESS').unlink(missing_ok=True)
+        raise
+
+
+def _assemble_cli():
+    parser = argparse.ArgumentParser(description='Assemble and strictly verify a portable handoff from a scoped group export')
+    parser.add_argument('--export', type=Path, required=True)
+    parser.add_argument('--freeze', type=Path, required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    args = parser.parse_args()
+    print(json.dumps(assemble_handoff(args.export, args.freeze, args.out), ensure_ascii=False, indent=2))
 
 
 def _group_cli():
@@ -890,6 +990,15 @@ def _verify_release_artifacts(root, manifest, manual, auto, counts, original_row
         raise ValueError('Pinned matcher policies differ')
     if _digest(paths['matcher_implementation']) != config.get('matcher_implementation_sha256'):
         raise ValueError('Original matcher source does not match the auto run receipt')
+    if config.get('schema_version', 1) >= 3:
+        if 'matcher_dependencies' not in paths:
+            raise ValueError('Missing matcher dependency source inventory')
+        sources = _json(paths['matcher_dependencies'])
+        if sources.get('schema_version') != 1 or set(sources.get('files', {})) != set(config['implementation_checksums']):
+            raise ValueError('Matcher dependency inventory differs from run receipt')
+        for name, relative in sources['files'].items():
+            if relative not in manifest['artifact_checksums'] or _digest(root / relative) != config['implementation_checksums'][name]:
+                raise ValueError('Archived matcher dependency lacks matching checksum coverage')
     if (freeze['selected_publications'] != len(auto) or
             freeze['labeled_entries'] != sum(counts[p] for p in auto)):
         raise ValueError('Freeze totals differ from delivered auto labels')
@@ -920,7 +1029,9 @@ def _verify_release_artifacts(root, manifest, manual, auto, counts, original_row
         if input_artifacts[name]['sha256'] not in config.get('input_checksums', {}).values():
             raise ValueError('Original auto run does not bind the pinned merged inputs')
     holds = _json(paths['manual_evidence_holds'])
-    if holds:
+    if 'evidence_cases' in paths:
+        verified = _verify_portable_cases(root, manifest, holds)
+    elif holds:
         evidence_names = {'evidence_review', 'exact_recovery', 'acceptance'}
         if evidence_names - paths.keys():
             raise ValueError('Missing evidence for retained manual decisions')
@@ -938,7 +1049,53 @@ def _verify_release_artifacts(root, manifest, manual, auto, counts, original_row
         validate_acceptance(_json(paths['acceptance']), verified, review['original_manual_sha256'], fingerprint)
     else:
         verified = []
-    return dict(pinned_provenance_passed=True, retained_manual_evidence_verified=len(verified))
+    return dict(pinned_provenance_passed=True, retained_manual_evidence_verified=len(verified),
+        implementation_verification='dependency_sources_v1' if config.get('schema_version', 1) >= 3 else 'legacy_matcher_only')
+
+
+def _verify_portable_cases(root, manifest, holds, references=None):
+    """Versioned case inventory, scoped to member + publication + held keys."""
+    checksums = manifest['artifact_checksums']
+    def covered(relative):
+        path = (root / relative).resolve()
+        if relative not in checksums or not path.is_relative_to(root) or not path.is_file():
+            raise ValueError('Evidence case artifact lacks safe checksum coverage')
+        return path
+    inventory = _json(covered(manifest['release_artifacts']['evidence_cases']))
+    if inventory.get('schema_version') != 1 or not isinstance(inventory.get('cases'), list):
+        raise ValueError('Unsupported evidence case inventory version')
+    provenance = pq.read_table(covered(manifest['release_artifacts']['publication_sources'])).to_pylist()
+    members = {r['arxiv_id']: r['source_member'] for r in provenance}
+    receipts = _json(covered('e1_handoff/manual_migration_receipts.json'))
+    original_members = {r['filename']: r.get('source_member') for r in receipts}
+    for hold in holds:
+        if members.get(hold['arxiv_id']) != hold['member']:
+            raise ValueError('Held entry member differs from publication provenance')
+    originals, cases, self_references = {}, [], []
+    for item in inventory['cases']:
+        member, pub = item['source_member'], item['publication']
+        original = covered(item['original_manual'])
+        if (item['original_manual'] != 'e1_handoff/manual/' + original.name
+                or members.get(pub) != member or original_members.get(original.name) != member):
+            raise ValueError('Evidence case member/original identity mismatch')
+        review_path = covered(item['evidence_review'])
+        review = _json(review_path)
+        source_root = (root / item['evidence_source_root']).resolve()
+        if not source_root.is_relative_to(root):
+            raise ValueError('Unsafe evidence case source root')
+        for archive in review['source_checksums']:
+            path = (source_root / archive).resolve()
+            if not path.is_relative_to(root):
+                raise ValueError('Unsafe evidence source archive')
+            covered(path.relative_to(root).as_posix())
+        originals[member] = (original, None, pq.read_table(original))
+        cases.append(dict(source_member=member, publication=pub, evidence_review=review_path,
+            exact_recovery=covered(item['exact_recovery']), acceptance=covered(item['acceptance']),
+            evidence_source_root=source_root))
+        self_references.extend(review['candidate_references'])
+    checked = validate_evidence_cases(cases, holds, originals,
+        references if references is not None else self_references, manifest['candidate_pool_sha256'])
+    return [row for item in checked for row in item['verified']]
 
 
 def _verify_corpus(root, manifest, split, keys, bibtex, references, papers):
@@ -969,8 +1126,12 @@ def _verify_corpus(root, manifest, split, keys, bibtex, references, papers):
                 raise ValueError('Groundtruth target not in same-publication real references')
             if row['partition'] == 'train':
                 train_pairs += len(candidates.get(row['arxiv_id'], ()))
-    evidence_path = manifest.get('release_artifacts', {}).get('evidence_review')
-    if evidence_path:
+    artifacts = manifest.get('release_artifacts', {})
+    evidence_path = artifacts.get('evidence_review')
+    if artifacts.get('evidence_cases'):
+        _verify_portable_cases(root, manifest, _json(root / artifacts['manual_evidence_holds']),
+                              refs.to_pylist())
+    elif evidence_path:
         review = _json(root / evidence_path)
         actual = [r for r in refs.to_pylist() if r['arxiv_id'] == review['publication']]
         if sorted(actual, key=lambda r: r['ref_arxiv_id']) != sorted(review['candidate_references'], key=lambda r: r['ref_arxiv_id']):
@@ -1067,12 +1228,13 @@ def _fetch_cli():
 
 def main():
     import sys
-    commands = {'group': _group_cli, 'verify-handoff': _handoff_cli, 'fetch-handoff': _fetch_cli}
+    commands = {'group': _group_cli, 'verify-handoff': _handoff_cli, 'fetch-handoff': _fetch_cli,
+                'assemble-handoff': _assemble_cli}
     if len(sys.argv) > 1 and sys.argv[1] in commands:
         command = sys.argv.pop(1)
         return commands[command]()
     if len(sys.argv) > 1 and sys.argv[1] in ('-h', '--help'):
-        print('Additional commands: group, verify-handoff, fetch-handoff')
+        print('Additional commands: group, verify-handoff, fetch-handoff, assemble-handoff')
     return _groundtruth_cli()
 
 

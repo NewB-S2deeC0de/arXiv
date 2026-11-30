@@ -489,9 +489,15 @@ Dữ liệu thực **không nằm trong repository source**. Cây sau là thư m
 sau khi tải/mount release. Locator được track tại
 `config/matching-e1-release.json`, pin ZIP và manifest bằng SHA256. Release
 `e1-d7bb40a` giữ nguyên 42 file đã bàn giao, gồm nhãn, plans, split và evidence.
-URL tải hiện chưa được nhóm công bố; `download_url: null` không phải link đã
-upload. Người nhận cần lấy đúng `handoff.zip` từ kho dữ liệu nhóm được chấp
-thuận. Không force-add Parquet, nhãn, archives hay reports vào Git.
+ZIP đã được upload lên [Drive nhóm](https://drive.google.com/file/d/1mJhvG6HmVOAyIU4VwNEIzhGCeThbN5lL/view)
+và tải lại qua HTTPS không dùng phiên đăng nhập để kiểm SHA256.
+Locator chứa link tải cố định và trạng thái `published_sha256_verified`.
+Đã chạy `fetch-handoff` và strict deep verification bằng đúng source commit
+`19404c8ba8c00d3fa84cce514c71fdd8e1d30051` với ba bảng thật đã pin:
+`corpus_validation=passed`, 596.050 entry (400 manual + 595.650 auto), đủ
+5 evidence được giữ. Split không đổi: train 595.494, valid 280, test 276;
+seed 42. Đây là kiểm tra release E1, chưa phải benchmark E2/E3 hoặc QC thủ công.
+Không force-add Parquet, nhãn, archives hay reports vào Git.
 
 ```text
 runtime/matching/
@@ -547,10 +553,13 @@ lệnh `matching.model` ở phần trên; vẫn cần cung cấp các bảng M1/
 manifest SHA256 và strict handoff trước khi công bố thư mục đích. Với URL
 release HTTPS đã được nhóm duyệt, dùng `--url` thay cho `--archive`. Checksum
 là kiểm tra nội dung đã pin, không phải chữ ký xác thực chống sửa có chủ ý.
-CI mặc định chạy tests synthetic trên Windows/Linux. Job real-release chỉ
-chạy khi workflow_dispatch cung cấp `release_url`, tải đúng ZIP đã pin rồi
-kiểm handoff; không tự coi đó là deep verification của corpus M1/M2 chưa tải.
+CI chạy tests synthetic trên Windows/Linux và job real-release tải ZIP từ
+locator để kiểm handoff. Workflow dispatch có thể cung cấp `release_url` thay
+thế nhưng SHA256 vẫn phải khớp. Job này không phải deep verification của
+corpus M1/M2 chưa tải; lệnh deep bên dưới cần đủ ba bảng đã pin.
 Hướng dẫn tích hợp E3 nằm trong `docs/matching-e3.md`.
+Để tải trực tiếp release đã công bố, bỏ `--archive /path/to/handoff.zip`;
+lệnh dùng `download_url` đã pin trong locator.
 
 Kiểm tra sâu trên corpus thực đã pin bằng checksum:
 
@@ -631,16 +640,21 @@ hoàn thành. `auto_matcher.py` chứa cả quy tắc matching và điều phố
 Input phải được giữ bất biến trong toàn bộ phiên chạy. Writer giữ khóa
 `<output>.writer.lock` từ trước khi đọc cấu hình tới lúc công bố `_SUCCESS`;
 tiến trình thứ hai bị chặn. Thư mục tạm có mã session riêng và không xóa dữ
-liệu tạm của phiên khác. Run schema 2 copy input sang `_inputs/` riêng, kiểm
+liệu tạm của phiên khác. Run schema 3 copy input sang `_inputs/` riêng, kiểm
 SHA256 copy và đặt read-only; snapshot không được overwrite. Worker chỉ đọc
 snapshot và băm chính buffer truyền vào Parquet reader. Receipt batch ràng
 buộc với hash config gồm input, policy, implementation và batch selection.
+`implementation_checksums` pin `auto_matcher.py`, `candidate_pool.py` và source
+package standardization dùng cho DOI/helpers. Worker, resume và freeze đều
+đối chiếu code; sửa riêng dependency cũng chặn reuse batch cũ. Bản freeze lưu
+nguyên source đã pin để kiểm tra sau này.
 Như vậy worker không thể đọc B từ đường dẫn nguồn rồi ghi nhãn dưới hash A,
 kể cả source bị đổi A → B → A trong phiên. Trước `_SUCCESS`, writer kiểm lại
 cả source và snapshot. Nếu phát hiện drift, ghi `invalidated.json` trước khi
 nhả khóa; run đó không được resume dù source đã phục hồi. Giữ batch/log để
-điều tra và dùng output mới, không tự xóa batch lỗi. Run schema 1 không tự
-migrate sang schema 2; không dùng code mới để resume batch cũ không pin snapshot.
+điều tra và dùng output mới, không tự xóa batch lỗi. Run schema 1/2 không tự
+migrate sang schema 3. Verifier có nhánh đọc archive legacy, báo phạm vi
+`legacy_matcher_only`; không viết lại receipt cũ để giả định dependency đã pin.
 Nếu tiến trình bị kill để lại khóa, không xóa khóa khi còn parent/worker đang
 chạy. Công cụ cố ý không tự thu hồi khóa stale. Người vận hành phải dừng/xác
 minh toàn bộ parent và worker trên máy được ghi trong khóa, giữ bản sao khóa
@@ -692,6 +706,20 @@ file evidence nếu `manual_evidence_checks.json` rỗng. Khi có holds, dùng
 fingerprint và các entry; tất cả holds phải được phủ đúng một lần theo
 `(source_member, arxiv_id, citation_key)`. Không tự tạo xác nhận cho người dùng.
 Ba đường dẫn evidence cũ và `--acceptance` vẫn dùng được cho một case.
+
+Group export schema 2 ghi inventory `verification/cases.json` phiên bản 1,
+ràng buộc từng case với member, publication, manual gốc và acceptance. Để lắp
+portable handoff mới có thể tái lập, chạy:
+
+```bash
+PYTHONPATH=src python -m matching.groundtruth assemble-handoff --export /path/to/group-export --freeze /path/to/freeze --out /path/to/new-portable-release
+```
+
+Lệnh kiểm receipt, giữ byte nhãn/manual/plans, copy các case và source archives
+với checksum rồi chạy strict/deep verification trên corpus đã pin. Portable
+manifest schema 3 dùng inventory cho nhiều case; verifier yêu cầu phủ đúng mọi
+hold và đối chiếu từng bộ candidates với references thật khi chạy deep.
+Archive single-case cũ tiếp tục được đọc, không đổi nhãn hay bytes.
 
 E3 cần inner join predictions với ground truth theo
 `(arxiv_id, citation_key, partition)` trước khi tính metric. Giá trị target

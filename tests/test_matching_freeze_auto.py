@@ -149,7 +149,7 @@ def test_standalone_freeze_verifier_requires_complete_inventory_and_nested_recei
             rows[0].update(label_status='no_match', groundtruth_arxiv_id=None)
             pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
     elif mutation == 'variable-artifact':
-        manifest['artifact_checksums'].pop('implementation/candidate_pool.py')
+        manifest['artifact_checksums'].pop('implementation/matching/candidate_pool.py')
     elif mutation == 'unlisted-file':
         (frozen / 'unlisted.json').write_text('{}')
     elif mutation.startswith('nested-auto'):
@@ -196,3 +196,17 @@ def test_standalone_freeze_verifier_rejects_corrupt_and_missing_files_with_full_
     path.unlink()
     with pytest.raises(ValueError, match='coverage'):
         verify_freeze(frozen)
+
+
+def test_freeze_rejects_dependency_only_implementation_mismatch(tmp_path, monkeypatch):
+    import matching.auto_matcher as matcher
+    corpus, run = setup_sources(tmp_path)
+    paths = matcher._implementation_paths()
+    altered = tmp_path / 'candidate_pool.py'
+    altered.write_bytes(paths['matching/candidate_pool.py'].read_bytes() + b'\n# changed\n')
+    paths['matching/candidate_pool.py'] = altered
+    monkeypatch.setattr(matcher, '_implementation_paths', lambda: paths)
+    output = tmp_path / 'frozen'
+    with pytest.raises(ValueError, match='dependency implementation changed'):
+        freeze_auto(corpus, run, output)
+    assert not output.exists()

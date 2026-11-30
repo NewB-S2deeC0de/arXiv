@@ -154,7 +154,8 @@ def test_evidence_collection_zero_holds_and_two_independent_publications(tmp_pat
         validate_evidence_cases(broken, holds, originals, references, 'group')
 
 
-def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_path):
+@pytest.mark.parametrize('with_cases', [False, True])
+def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_path, with_cases):
     from matching.auto_matcher import run_batched_auto
     from matching.group_tools import freeze_auto
     from matching.candidate_pool import BIB_FIELDS, REF_FIELDS, build_candidate_pool, pool_fingerprint
@@ -163,12 +164,21 @@ def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_p
     freeze = tmp_path / 'freeze'
     corpus = tmp_path / 'corpus'
     provenance, entries, refs, manual = [], [], [], []
+    cases, pending_holds, acceptances = [], [], []
     for member in ('first', 'second', 'third', 'fourth'):
         pubs = [f'{member}-p{i}' for i in range(7)]
         local_entries = [dict(arxiv_id=pub, citation_key=f'k{k:02}', title='Unrelated work', authors=['Author'])
                          for i, pub in enumerate(pubs) for k in range(20 if i < 5 else 1)]
         local_refs = [dict(arxiv_id=pub, ref_arxiv_id=f'r-{pub}', ref_title='Different title',
                            ref_authors=['Someone Else']) for pub in pubs]
+        recovered = None
+        if with_cases and member in ('first', 'second'):
+            evidence_root = tmp_path / 'case-source' / member
+            evidence_root.mkdir(parents=True)
+            review, exact, _, _, held = evidence(evidence_root, publication=pubs[0])
+            local_entries[0]['citation_key'] = held[0]['citation_key']
+            pending_holds.append(dict(held[0], member=member))
+            recovered = (review, exact, evidence_root)
         bib = pa.Table.from_pylist(local_entries, schema=pa.schema(BIB_FIELDS))
         references = pa.Table.from_pylist(local_refs, schema=pa.schema(REF_FIELDS))
         fp = pool_fingerprint(build_candidate_pool(bib, references))
@@ -179,8 +189,21 @@ def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_p
             for r in local_entries if r['arxiv_id'] in pubs[:5]]
         pq.write_table(pa.Table.from_pylist(labels, schema=LABEL_SCHEMA).replace_schema_metadata(
             {b'candidate_pool_sha256': fp.encode()}), directory / f'{member}.parquet')
-        _write_json(directory / f'{member}.json', dict(candidate_pool_sha256=fp, manual_assignments=[
-            dict(arxiv_id=pub, owner=member, citation_keys=[f'k{k:02}' for k in range(20)]) for pub in pubs[:5]]))
+        _write_json(directory / f'{member}.json', dict(member=member, candidate_pool_sha256=fp, manual_assignments=[
+            dict(arxiv_id=pub, owner=member, citation_keys=[r['citation_key'] for r in labels
+                                                         if r['arxiv_id'] == pub]) for pub in pubs[:5]]))
+        if recovered:
+            review, exact, evidence_root = recovered
+            review.update(original_manual_filename=f'{member}.parquet',
+                          original_manual_sha256=_digest(directory / f'{member}.parquet'),
+                          candidate_references=[r for r in references.to_pylist() if r['arxiv_id'] == pubs[0]])
+            review['recovered_entries'][0]['original_label'] = labels[0]
+            _write_json(evidence_root / 'review.json', review)
+            _write_json(evidence_root / 'exact.json', exact)
+            acceptances.append((evidence_root / 'acceptance.json', review, labels[0]))
+            cases.append(dict(source_member=member, publication=pubs[0], evidence_review=evidence_root / 'review.json',
+                exact_recovery=evidence_root / 'exact.json', evidence_source_root=evidence_root,
+                acceptance=evidence_root / 'acceptance.json'))
         manual.extend(pubs[:5])
         provenance.extend(dict(arxiv_id=pub, source_member=member) for pub in pubs)
         entries.extend(local_entries)
@@ -188,6 +211,11 @@ def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_p
     pool = build_candidate_pool(pa.Table.from_pylist(entries, schema=pa.schema(BIB_FIELDS)),
                                 pa.Table.from_pylist(refs, schema=pa.schema(REF_FIELDS)))
     fp = pool_fingerprint(pool)
+    for path, review, label in acceptances:
+        _write_json(path, dict(confirmed_by=dict(name='Synthetic fixture confirmer'),
+            recorded_at='2026-11-30T00:00:00Z', confirmation_basis='Synthetic test only',
+            decision='retain_original_no_match', entries=[label], entry_count=1,
+            original_manual_sha256=review['original_manual_sha256'], candidate_pool_sha256=fp))
     for name in ('m1', 'm2', 'provenance', 'quality'):
         (corpus / name).mkdir()
     pq.write_table(pool.entries, corpus / 'm2/bibtex.parquet')
@@ -195,12 +223,14 @@ def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_p
     pq.write_table(pa.table({'arxiv_id': [r['arxiv_id'] for r in provenance]}), corpus / 'm1/papers.parquet')
     pq.write_table(pa.Table.from_pylist(provenance), corpus / 'provenance/publication_sources.parquet')
     _write_json(corpus / 'manual_publications.json', dict(publications=manual))
-    _write_json(corpus / 'manual_evidence_checks.json', [])
+    _write_json(corpus / 'manual_evidence_checks.json', pending_holds)
     pq.write_table(pa.Table.from_pylist([dict(**row,
         auto_eligible=row['arxiv_id'] not in manual,
         exclusion_reasons=['manual_publication'] if row['arxiv_id'] in manual else [])
         for row in provenance]), corpus / 'quality/publications.parquet')
     _write_json(corpus / 'corpus_manifest.json', dict(candidate_pool_sha256=fp,
+        outputs={name: dict(sha256=_digest(corpus / name), rows=pq.ParquetFile(corpus / name).metadata.num_rows)
+                 for name in ('m2/bibtex.parquet', 'm1/references.parquet', 'm1/papers.parquet')},
         artifact_checksums={p.relative_to(corpus).as_posix(): _digest(p)
                             for p in corpus.rglob('*') if p.is_file()}))
     (corpus / '_SUCCESS').touch()
@@ -211,17 +241,53 @@ def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_p
     freeze_auto(corpus, automatic, freeze, expected_publications=8)
     corpus = freeze / 'inputs'
     output = tmp_path / 'export'
-    report = export_group_groundtruth(freeze, output)
+    report = export_group_groundtruth(freeze, output, evidence_cases=cases)
     assert report['manual_entries'] == 400 and report['groundtruth_rows'] == 408
-    assert report['verified_retained_manual_entries'] == 0
-    assert not (output / 'verification').exists()
+    assert report['verified_retained_manual_entries'] == len(pending_holds)
     assert verify_group_groundtruth(output)['status'] == 'ready'
+    from matching.groundtruth import assemble_handoff, verify_handoff
+    portable = tmp_path / 'portable'
+    assert assemble_handoff(output, freeze, portable)['retained_manual_evidence_verified'] == len(pending_holds)
+    assert verify_handoff(portable, bibtex=corpus / 'm2/bibtex.parquet',
+        references=corpus / 'm1/references.parquet', papers=corpus / 'm1/papers.parquet')['corpus_validation'] == 'passed'
+    if with_cases:
+        import json
+        import shutil
+        for mutation in ('missing', 'duplicate', 'archive_unpinned', 'candidates'):
+            changed = tmp_path / ('portable-' + mutation)
+            shutil.copytree(portable, changed)
+            manifest_path = changed / 'e1_handoff/manifest.json'
+            manifest = json.loads(manifest_path.read_text())
+            inventory_path = changed / manifest['release_artifacts']['evidence_cases']
+            inventory = json.loads(inventory_path.read_text())
+            if mutation == 'missing':
+                inventory['cases'].pop()
+            elif mutation == 'duplicate':
+                inventory['cases'].append(inventory['cases'][0])
+            else:
+                review_path = changed / inventory['cases'][0]['evidence_review']
+                review = json.loads(review_path.read_text())
+                if mutation == 'archive_unpinned':
+                    relative = inventory['cases'][0]['evidence_source_root'] + '/' + next(iter(review['source_checksums']))
+                    manifest['artifact_checksums'].pop(relative)
+                else:
+                    review['candidate_references'][0]['ref_title'] = 'Tampered candidate title'
+                    _write_json(review_path, review)
+                    manifest['artifact_checksums'][review_path.relative_to(changed).as_posix()] = _digest(review_path)
+            _write_json(inventory_path, inventory)
+            manifest['artifact_checksums'][inventory_path.relative_to(changed).as_posix()] = _digest(inventory_path)
+            _write_json(manifest_path, manifest)
+            (manifest_path.parent / '_SUCCESS').write_text(_digest(manifest_path))
+            with pytest.raises(ValueError, match='exactly all|duplicate case|coverage|candidate set'):
+                verify_handoff(changed, bibtex=corpus / 'm2/bibtex.parquet',
+                    references=corpus / 'm1/references.parquet', papers=corpus / 'm1/papers.parquet')
+        return
     # Optional stale paths from a previous invocation are ignored, never read or copied.
     second = tmp_path / 'export-with-stale-paths'
     report = export_group_groundtruth(freeze, second, evidence_review=tmp_path / 'does-not-exist',
         exact_recovery=tmp_path / 'also-missing', evidence_source_root=tmp_path / 'old-source',
         evidence_cases=[{'stale': 'not a case for this corpus'}])
-    assert report['groundtruth_rows'] == 408 and not (second / 'verification').exists()
+    assert report['groundtruth_rows'] == 408 and not list((second / 'verification').glob('case-*'))
     # Exercise the actual CLI: JSON must not be eagerly opened by argparse glue.
     import os
     from pathlib import Path
@@ -234,6 +300,11 @@ def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_p
     result = subprocess.run(command, env=env, capture_output=True, text=True, encoding='utf-8', timeout=30)
     assert result.returncode == 0, result.stderr
     assert (tmp_path / 'cli-export/_SUCCESS').exists()
+    assembled = subprocess.run([sys.executable, '-m', 'matching.groundtruth', 'assemble-handoff',
+        '--export', str(output), '--freeze', str(freeze), '--out', str(tmp_path / 'cli-portable')],
+        env=env, capture_output=True, text=True, encoding='utf-8', timeout=30)
+    assert assembled.returncode == 0, assembled.stderr
+    assert (tmp_path / 'cli-portable/groundtruth.parquet').read_bytes() == (output / 'dataset/groundtruth.parquet').read_bytes()
     # With a real hold, the same missing path must fail, never fabricate acceptance.
     _write_json(corpus / 'manual_evidence_checks.json', [dict(member='first', arxiv_id='first-p0', citation_key='k00')])
     import json

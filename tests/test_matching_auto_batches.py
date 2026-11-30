@@ -124,7 +124,46 @@ def test_workers_read_pinned_A_snapshot_even_when_source_changes_B_then_back_A(t
     assert (output / '_inputs/1.parquet').read_bytes() == original
     receipt = json.loads((output / '_batches/00000/batch_receipt.json').read_text())
     assert receipt['run_fingerprint']
-    assert config['schema_version'] == 2
+    assert config['schema_version'] == 3
+    assert 'matching/candidate_pool.py' in config['implementation_checksums']
+
+
+def test_dependency_only_edit_blocks_resume_without_reusing_completed_batch(tmp_path, monkeypatch):
+    import matching.auto_matcher as matcher
+    b, r = inputs(tmp_path)
+    paths = matcher._implementation_paths()
+    dependency = tmp_path / 'candidate_pool.py'
+    dependency.write_bytes(paths['matching/candidate_pool.py'].read_bytes())
+    paths['matching/candidate_pool.py'] = dependency
+    monkeypatch.setattr(matcher, '_implementation_paths', lambda: paths)
+    out = tmp_path / 'run'
+    run_batched_auto(b, r, out, batch_publications=3, log=lambda _: None)
+    (out / '_SUCCESS').unlink()
+    batch = out / '_batches/00000/auto_labels.parquet'
+    before = batch.read_bytes(), batch.stat().st_mtime_ns
+    with dependency.open('ab') as handle:
+        handle.write(b'\n# dependency-only edit\n')
+    with pytest.raises(ValueError, match='implementation.*changed'):
+        run_batched_auto(b, r, out, batch_publications=3, resume=True, log=lambda _: None)
+    assert before == (batch.read_bytes(), batch.stat().st_mtime_ns)
+    assert not (out / '_SUCCESS').exists()
+
+
+def test_legacy_implementation_receipt_is_explicit_read_only_verification(tmp_path):
+    import hashlib
+    from matching.auto_matcher import verify_implementation
+    archive = tmp_path / 'archive'
+    archive.mkdir()
+    matcher = archive / 'auto_matcher.py'
+    matcher.write_bytes(b'# original archived matcher\n')
+    before = matcher.read_bytes()
+    config = dict(schema_version=2, matcher_implementation_sha256=hashlib.sha256(before).hexdigest())
+    with pytest.raises(ValueError, match='Legacy run lacks dependency receipts'):
+        verify_implementation(config)
+    assert verify_implementation(config, archive_root=archive, allow_legacy=True) == 'legacy_matcher_only'
+    assert matcher.read_bytes() == before
+    with pytest.raises(ValueError, match='Unsupported run receipt schema'):
+        verify_implementation(dict(config, schema_version=4), archive_root=archive, allow_legacy=True)
 
 
 def test_interrupted_merge_resumes_completed_batches_and_preserves_foreign_temp(tmp_path):

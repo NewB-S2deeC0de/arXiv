@@ -10,14 +10,15 @@ labels, plans, evidence archives or generated reports to Git.
 Release `e1-d7bb40a` preserves the original 400 manual labels, 595,650 auto
 labels, all plans, evidence and publication partitions byte-for-byte.
 The locator pins `handoff.zip` and its internal manifest by SHA256. Its
-`download_url` is currently null: group upload and the final fixed URL remain
-pending. Do not present the mutable Drive folder or a local backup as an
-already published immutable release URL.
+`download_url` points to the exact [uploaded ZIP](https://drive.google.com/file/d/1mJhvG6HmVOAyIU4VwNEIzhGCeThbN5lL/view).
+The archive was downloaded without browser authentication and matched the
+pinned SHA256. Drive file content can be replaced; the pinned hash rejects
+changed bytes instead of silently accepting a different release.
 
-Obtain the exact ZIP from the approved group artifact store, then run:
+Fetch directly using the locator (or supply `--archive` for an existing copy):
 
 ```bash
-PYTHONPATH=src python -m matching.groundtruth fetch-handoff --locator config/matching-e1-release.json --archive /path/to/handoff.zip --out runtime/matching
+PYTHONPATH=src python -m matching.groundtruth fetch-handoff --locator config/matching-e1-release.json --out runtime/matching
 PYTHONPATH=src python -m matching.groundtruth verify-handoff --verify runtime/matching --mode strict --bibtex /corpus/m2/bibtex.parquet --references /corpus/m1/references.parquet --papers /corpus/m1/papers.parquet
 ```
 
@@ -25,6 +26,13 @@ PowerShell: set `$env:PYTHONPATH = 'src'` before the Python commands.
 The second command performs deep verification only when all three corpus
 tables are supplied and their hashes match. Without them, verification says
 `corpus_validation: not_requested`.
+
+For future group exports with multiple retained-evidence cases, assemble a
+new portable release with `matching.groundtruth assemble-handoff --export
+<group-export> --freeze <freeze> --out <new-release>`. The versioned case
+inventory covers each member/publication/held key exactly once, pins every
+source archive and acceptance, and is checked against real references during
+deep verification. The published historical single-case ZIP is unchanged.
 
 ## Split and evaluation contract
 

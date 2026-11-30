@@ -2,8 +2,8 @@
   "schema_version": 1,
   "release_id": "e1-d7bb40a",
   "source_commit": "d7bb40ad9e3b1841e11846941c5c1bf3ff7118a9",
-  "download_url": null,
-  "publication_status": "local_backup_verified_pending_group_upload",
+  "download_url": "https://drive.usercontent.google.com/download?id=1mJhvG6HmVOAyIU4VwNEIzhGCeThbN5lL&export=download&confirm=t",
+  "publication_status": "published_sha256_verified",
   "archive_filename": "handoff.zip",
   "archive_sha256": "b57c4f3fc770283eb2a9b5682826360af9fad08e3cc544614f1d85f017b5f3e5",
   "archive_bytes": 59778652,
@@ -27,5 +27,7 @@
     "valid_per_pool": 4,
     "test_per_pool": 4,
     "basis": "Official Data Modeling states holdout counts are per member; user confirms TA accepted 4+4."
-  }
+  },
+  "view_url": "https://drive.google.com/file/d/1mJhvG6HmVOAyIU4VwNEIzhGCeThbN5lL/view",
+  "artifact_store_folder": "https://drive.google.com/drive/folders/1n-LCjKMnr0616VMHGKhaLy9IW2yHFqOB"
 }

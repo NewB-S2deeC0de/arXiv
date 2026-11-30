@@ -333,6 +333,51 @@ def _sha(path):
         return hashlib.file_digest(handle, 'sha256').hexdigest()
 
 
+def _implementation_paths():
+    source = Path(__file__).resolve().parent.parent
+    paths = {f'matching/{name}': source / 'matching' / name
+             for name in ('auto_matcher.py', 'candidate_pool.py')}
+    # DOI normalization imports helpers from standardization. Pin its source
+    # package conservatively so transitive helper edits also invalidate resume.
+    paths.update({f'standardization/{p.name}': p for p in (source / 'standardization').glob('*.py')})
+    return paths
+
+
+def _implementation_checksums():
+    return {name: _sha(path) for name, path in sorted(_implementation_paths().items())}
+
+
+def verify_implementation(config, *, archive_root=None, allow_legacy=False):
+    """Schema 3 binds dependency sources; legacy archives are read-only checks."""
+    version = config.get('schema_version', 1)
+    if type(version) is not int or version not in (1, 2, 3):
+        raise ValueError('Unsupported run receipt schema version')
+    if version < 3:
+        if not allow_legacy or archive_root is None:
+            raise ValueError('Legacy run lacks dependency receipts; use a new output for schema 3')
+        matcher = Path(archive_root) / 'auto_matcher.py'
+        if _sha(matcher) != config.get('matcher_implementation_sha256'):
+            raise ValueError('Legacy archived matcher checksum mismatch')
+        return 'legacy_matcher_only'
+    expected = config.get('implementation_checksums')
+    required = {'matching/auto_matcher.py', 'matching/candidate_pool.py',
+                'standardization/reference_links.py'}
+    if not isinstance(expected, dict) or required - expected.keys():
+        raise ValueError('Missing matcher dependency implementation checksums')
+    if expected['matching/auto_matcher.py'] != config.get('matcher_implementation_sha256'):
+        raise ValueError('Matcher implementation receipts disagree')
+    if archive_root is None:
+        if expected != _implementation_checksums():
+            raise ImplementationDriftError('Matcher dependency implementation changed')
+    else:
+        root = Path(archive_root).resolve()
+        for name, digest in expected.items():
+            path = (root / name).resolve()
+            if not path.is_relative_to(root) or not path.is_file() or _sha(path) != digest:
+                raise ValueError(f'Archived matcher dependency checksum mismatch: {name}')
+    return 'dependency_sources_v1'
+
+
 def verify_auto_output(directory):
     """Verify the published payload before consuming any labels (including old runs)."""
     directory = Path(directory)
@@ -384,6 +429,10 @@ class InputDriftError(ValueError):
     """A pinned input changed; this output must never resume."""
 
 
+class ImplementationDriftError(InputDriftError):
+    """Pinned matcher/dependency source changed during the run."""
+
+
 def _verified_table(path, expected):
     # Hash exactly the buffer passed to the Parquet reader, not a second read
     # of a mutable path. Even an A->B->A replacement cannot label B under A.
@@ -400,11 +449,13 @@ def _input_state_matches(output, config):
     return all(Path(path).is_file() and _sha(path) == digest for path, digest in hashes.items())
 
 
-def _initialize(bibtex, references, papers, checksums):
+def _initialize(bibtex, references, papers, checksums, implementation=None):
     global _INPUTS
     pa.set_cpu_count(1)
     pa.set_io_thread_count(1)
     try:
+        if implementation is not None:
+            verify_implementation(implementation)
         _INPUTS = (_verified_table(bibtex, checksums[bibtex]),
                    _verified_table(references, checksums[references]),
                    _verified_table(papers, checksums[papers]) if papers else None)
@@ -415,7 +466,8 @@ def _initialize(bibtex, references, papers, checksums):
         marker = Path(bibtex).parent.parent / 'invalidated.json'
         try:
             with marker.open('x', encoding='utf-8') as handle:
-                json.dump(dict(reason='worker_input_snapshot_drift', pid=os.getpid(), detail=str(exc)), handle)
+                json.dump(dict(reason='worker_implementation_drift' if isinstance(exc, ImplementationDriftError)
+                               else 'worker_input_snapshot_drift', pid=os.getpid(), detail=str(exc)), handle)
         except FileExistsError:
             pass
         raise
@@ -432,7 +484,7 @@ def _batch(job):
     # Never delete another session's interrupted work or a finished batch.
     temp = target.with_name(target.name + '.working-' + session)
     report = write_auto_labels(pool, temp, papers=papers)
-    receipt = dict(schema_version=2, run_fingerprint=run_fingerprint, publications=publications,
+    receipt = dict(schema_version=3, run_fingerprint=run_fingerprint, publications=publications,
         counts=report['counts'], checksums={name: _sha(temp / name) for name in (
             'auto_labels.parquet', 'pair_evidence.parquet', 'summary.json')})
     _json_write(temp / 'batch_receipt.json', receipt)
@@ -448,7 +500,7 @@ def _batch_valid(path, publications, run_fingerprint):
         if not isinstance(receipt, dict):
             return False
         checksums = receipt.get('checksums', {})
-        if (receipt.get('schema_version') != 2 or receipt.get('run_fingerprint') != run_fingerprint
+        if (receipt.get('schema_version') != 3 or receipt.get('run_fingerprint') != run_fingerprint
                 or receipt.get('publications') != publications
                 or set(checksums) != {'auto_labels.parquet', 'pair_evidence.parquet', 'summary.json'}):
             return False
@@ -476,7 +528,8 @@ def run_batched_auto(bibtex, references, output, *, papers=None, publications=No
                 pinned = _read_config(path)
                 if isinstance(exc, InputDriftError) or not _input_state_matches(path, pinned):
                     _json_write(path / 'invalidated.json', dict(
-                        reason='pinned_input_drift', session=session,
+                        reason='pinned_implementation_drift' if isinstance(exc, ImplementationDriftError)
+                        else 'pinned_input_drift', session=session,
                         detail=str(exc), action='Preserve this output; start a new output directory.'))
             raise
 
@@ -494,10 +547,12 @@ def _run_batched_auto(bibtex, references, output, *, papers=None, publications=N
     if any(p.resolve().is_relative_to(output.resolve()) for p in input_paths):
         raise ValueError('Output cannot contain input files')
     input_hashes = {str(p.resolve()): _sha(p) for p in input_paths}
-    config = dict(schema_version=2, input_checksums=input_hashes,
+    implementation = _implementation_checksums()
+    config = dict(schema_version=3, input_checksums=input_hashes,
         input_snapshots={f'_inputs/{i}.parquet': input_hashes[str(p.resolve())]
                          for i, p in enumerate(input_paths)},
-        matcher_implementation_sha256=_sha(Path(__file__).with_name('auto_matcher.py')),
+        matcher_implementation_sha256=implementation['matching/auto_matcher.py'],
+        implementation_checksums=implementation,
         policy=POLICY, batch_publications=batch_publications,
         publications=sorted(set(publications)) if publications is not None else None,
         excluded_publications=sorted(set(excluded_publications)))
@@ -505,7 +560,7 @@ def _run_batched_auto(bibtex, references, output, *, papers=None, publications=N
         if not resume:
             raise FileExistsError(output)
         if _read_config(output) != config:
-            raise ValueError('Resume inputs, policy or selection changed')
+            raise ValueError('Resume inputs, policy, implementation or selection changed')
     else:
         output.mkdir(parents=True)
         _json_write(output / 'run_config.json', config)
@@ -520,6 +575,7 @@ def _run_batched_auto(bibtex, references, output, *, papers=None, publications=N
             target.chmod(0o444)
     if not _input_state_matches(output, config):
         raise InputDriftError('Input checksum changed before loading snapshots')
+    verify_implementation(config)
     snapshots = [str((output / f'_inputs/{i}.parquet').resolve()) for i in range(len(input_paths))]
     snapshot_checksums = {name: input_hashes[str(source.resolve())]
                           for name, source in zip(snapshots, input_paths)}
@@ -548,7 +604,7 @@ def _run_batched_auto(bibtex, references, output, *, papers=None, publications=N
     started = time.monotonic()
     log(f'Batches: {len(jobs)} | already completed: {done} | publications: {len(selected)}')
     with ProcessPoolExecutor(max_workers=workers, initializer=_initialize,
-            initargs=(snapshots[0], snapshots[1], snapshots[2] if papers else None, snapshot_checksums)) as executor:
+            initargs=(snapshots[0], snapshots[1], snapshots[2] if papers else None, snapshot_checksums, config)) as executor:
         futures = {executor.submit(_batch, (str(path), ids, session, run_fingerprint)): path for path,ids in pending}
         for future in as_completed(futures):
             receipt = future.result()
@@ -587,6 +643,7 @@ def _run_batched_auto(bibtex, references, output, *, papers=None, publications=N
         output_checksums={name: _sha(output / name) for name in (
             'auto_labels.parquet', 'pair_evidence.parquet', 'review_queue.parquet')})
     _json_write(output / 'summary.json', report)
+    verify_implementation(config)
     if (output / 'invalidated.json').exists() or not _input_state_matches(output, config):
         raise InputDriftError('Input checksum changed during auto run; no _SUCCESS published')
     (output / '_SUCCESS').write_text('completed\n', encoding='utf-8')

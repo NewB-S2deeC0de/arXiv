@@ -43,7 +43,6 @@ jobs:
         shell: bash
         run: python -m pytest tests/test_matching_*.py -q -p no:cacheprovider
   real-release:
-    if: github.event_name == 'workflow_dispatch' && inputs.release_url != ''
     runs-on: ubuntu-latest
     env:
       PYTHONPATH: src
@@ -58,4 +57,9 @@ jobs:
       - run: python -m pip install -r notebooks/requirements-labeling.txt
       - name: Download pinned release and verify portable handoff
         shell: bash
-        run: python -m matching.groundtruth fetch-handoff --locator config/matching-e1-release.json --url "$RELEASE_URL" --out runtime/matching
+        run: |
+          if [ -n "$RELEASE_URL" ]; then
+            python -m matching.groundtruth fetch-handoff --locator config/matching-e1-release.json --url "$RELEASE_URL" --out runtime/matching
+          else
+            python -m matching.groundtruth fetch-handoff --locator config/matching-e1-release.json --out runtime/matching
+          fi
