@@ -18,12 +18,14 @@ from crawler.storage import digest
 from parser.contract import BIBTEX_SCHEMA, ELEMENTS_SCHEMA, HIERARCHY_SCHEMA
 
 from .metrics import evaluation_report
+from .release import (TABLE_GROUPS, add_run_mode, read_json, receipt_path, snapshot,
+                      verify_prediction_receipt, verify_release)
 from .validate_predictions import PREDICTIONS_SCHEMA, validate_predictions
 
 
 DEFAULT_CARD = Path(__file__).resolve().parents[2] / "docs" / "huggingface" / "README.md"
 PACKAGE_MANIFEST = "package_manifest.json"
-ARXIV_ID = re.compile(r"(?:[0-9]{2}(?:0[1-9]|1[0-2])\.[0-9]{4,5}|[a-zA-Z][\w.-]*/[0-9]{7})")
+ARXIV_ID = re.compile(r"(?:[0-9]{2}(?:0[1-9]|1[0-2])\.[0-9]{4,5}|[a-zA-Z][a-zA-Z0-9_.-]*/[0-9]{2}(?:0[1-9]|1[0-2])[0-9]{3})")
 PUBLISHED_PAPER_SCHEMA = pa.schema([
     field for field in PAPER_SCHEMA if field.name not in {"venue_source", "discovery_status"}
 ])
@@ -58,7 +60,7 @@ def _write_shards(source, destination, schema, shard_rows):
 
 
 def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels, card,
-                  shard_rows=50_000, *, mrr_report=None):
+                  shard_rows=50_000, *, mrr_report=None, release_root=None):
     if destination.exists():
         raise ValueError(f"Choose a new staging path: {destination} already exists")
     if shard_rows <= 0:
@@ -69,20 +71,36 @@ def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels
         **{name: m2_output / f"{name}.parquet" for name in ("elements", "hierarchy", "bibtex")},
         "predictions": predictions,
     }
-    if not pq.read_schema(predictions).equals(PREDICTIONS_SCHEMA):
-        raise ValueError("predictions: expected the final M3 schema")
-    evaluation = evaluation_report(predictions, labels, splits)
-    source_hashes = {name: digest(path) for name, path in sources.items() if name != "predictions"}
-    if mrr_report is not None and json.loads(mrr_report.read_text(encoding="utf-8")) != evaluation:
-        raise ValueError("MRR report does not match the predictions, labels, split or scores")
+    if release_root is not None and splits is None:
+        raise ValueError("Release staging requires --splits")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as work:
-        staged = Path(work) / "dataset"
+        work = Path(work)
+        input_dir = work / "inputs"
+        input_dir.mkdir()
+        sources = {name: snapshot(path, input_dir / f"{name}.parquet") for name, path in sources.items()}
+        labels = snapshot(labels, input_dir / "labels.parquet")
+        splits = snapshot(splits, input_dir / "splits.parquet") if splits is not None else None
+        if not pq.read_schema(sources["predictions"]).equals(PREDICTIONS_SCHEMA):
+            raise ValueError("predictions: expected the final M3 schema")
+        provenance = {"mode": "development"}
+        if release_root is not None:
+            release = verify_release(release_root, labels=labels, splits=splits,
+                                     **{name: sources[name] for name in TABLE_GROUPS})
+            lineage = verify_prediction_receipt(
+                read_json(receipt_path(predictions)), sources["predictions"], release,
+            )
+            provenance = {"mode": "release", "release": release, "prediction_receipt": lineage}
+        evaluation = evaluation_report(sources["predictions"], labels, splits)
+        source_hashes = {name: digest(sources[name]) for name in TABLE_GROUPS}
+        if mrr_report is not None and read_json(mrr_report) != evaluation:
+            raise ValueError("MRR report does not match the predictions, labels, split or scores")
+        staged = work / "dataset"
         source_counts = {}
         for name, schema in SCHEMAS.items():
             source_counts[name] = pq.ParquetFile(sources[name]).metadata.num_rows
             _write_shards(sources[name], staged / "data" / name, schema, shard_rows)
-        provenance = {"evaluation": evaluation, "corpus_sha256": source_hashes}
+        provenance.update(evaluation=evaluation, corpus_sha256=source_hashes)
         card_text = card.read_text(encoding="utf-8-sig").rstrip()
         (staged / "README.md").write_text(
             card_text + "\n\n## Evaluation provenance\n\n```json\n"
@@ -157,7 +175,7 @@ def _check_relations(shards, index):
             PRAGMA foreign_keys = ON;
             CREATE TABLE papers (arxiv_id TEXT PRIMARY KEY NOT NULL CHECK (valid_arxiv(arxiv_id)));
             CREATE TABLE "references" (arxiv_id TEXT NOT NULL REFERENCES papers,
-                ref_arxiv_id TEXT NOT NULL CHECK (trim(ref_arxiv_id) <> ''),
+                ref_arxiv_id TEXT NOT NULL CHECK (valid_arxiv(ref_arxiv_id)),
                 PRIMARY KEY (arxiv_id, ref_arxiv_id));
             CREATE TABLE elements (arxiv_id TEXT NOT NULL REFERENCES papers,
                 element_id TEXT NOT NULL UNIQUE CHECK (trim(element_id) <> ''),
@@ -177,6 +195,13 @@ def _check_relations(shards, index):
                 try:
                     for batch in pq.ParquetFile(path).iter_batches():
                         rows = batch.select(keys).to_pylist()
+                        if name == "references":
+                            for row in rows:
+                                if not ARXIV_ID.fullmatch(row["ref_arxiv_id"] or ""):
+                                    raise ValueError(
+                                        f"references: {row['arxiv_id']!r} has invalid arXiv ID "
+                                        f"{row['ref_arxiv_id']!r}"
+                                    )
                         db.executemany(
                             f'INSERT INTO "{name}" VALUES ({placeholders})',
                             (tuple(row[key] for key in keys) for row in rows),
@@ -258,9 +283,20 @@ def extract_member_dataset(directory, member_papers, destination):
 
 
 def upload_dataset(directory, repo_id):
+    _, manifest = _verified_package(directory)
+    if manifest.get("mode") != "release":
+        raise ValueError("Upload requires a package staged in release mode")
+    with TemporaryDirectory(dir=Path(directory).resolve().parent) as work:
+        staged = snapshot(directory, Path(work) / "dataset")
+        _, copied_manifest = _verified_package(staged)
+        if copied_manifest != manifest:
+            raise ValueError("Package manifest changed during upload preparation")
+        _upload_verified(staged, repo_id, copied_manifest)
+
+
+def _upload_verified(directory, repo_id, manifest):
     from huggingface_hub import HfApi
 
-    _, manifest = _verified_package(directory)
     checksums = manifest["checksums"]
     api = HfApi()
     url = api.create_repo(repo_id, repo_type="dataset", private=False, exist_ok=True)
@@ -279,6 +315,7 @@ def upload_dataset(directory, repo_id):
         repo_id=url.repo_id, repo_type="dataset", folder_path=directory,
         allow_patterns=["README.md", *sorted(expected)],
         commit_message="Publish the six arXiv project tables",
+        parent_commit=info.sha,
     )
     print(json.dumps({"dataset_url": str(url), "commit_url": commit.commit_url}))
 
@@ -296,6 +333,7 @@ def main():
     stage.add_argument("--mrr-report", type=Path, help="Verify an existing report against this package")
     stage.add_argument("--card", type=Path, default=DEFAULT_CARD)
     stage.add_argument("--shard-rows", type=int, default=50_000)
+    add_run_mode(stage)
     extract = commands.add_parser("extract-member")
     extract.add_argument("--group-dir", type=Path, required=True)
     extract.add_argument("--member-papers", type=Path, required=True)
@@ -307,7 +345,8 @@ def main():
     try:
         if args.command == "stage":
             stage_dataset(args.dataset_dir, args.m1_export, args.m2_output, args.predictions,
-                          args.splits, args.labels, args.card, args.shard_rows, mrr_report=args.mrr_report)
+                          args.splits, args.labels, args.card, args.shard_rows,
+                          mrr_report=args.mrr_report, release_root=args.release_root)
             print(args.dataset_dir)
         elif args.command == "extract-member":
             extract_member_dataset(args.group_dir, args.member_papers, args.dataset_dir)

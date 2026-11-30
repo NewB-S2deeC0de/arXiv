@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "e1_release": "e1-d7bb40a",
+  "tables": {
+    "papers": {
+      "rows": 20000,
+      "sha256": "ed4adb0b4b74f2c42e73603fd22e905cbd07fe13449856e91b9a4cd38912b518"
+    },
+    "references": {
+      "rows": 377259,
+      "sha256": "8ed9cae468f4150aa4fb0e0334cdadf7d2490dac013187d61954d4087376df9c"
+    },
+    "bibtex": {
+      "rows": 897170,
+      "sha256": "b22683e0e876431c3a56a7ae73e4b5613b48aa3e24627c2e9d5b21b2fab4d20a"
+    },
+    "elements": {
+      "rows": 13762757,
+      "sha256": "873e01e5e94c4f5ed9c1a58fb99ee658945af7ad96beba1e221214f3db010aed"
+    },
+    "hierarchy": {
+      "rows": 17483479,
+      "sha256": "fb8347180183bc8b1beb0dcc7acb57e1c8c6ab9cbf945f5661213974584ccec2"
+    }
+  },
+  "member_m2_sha256": {
+    "Hieu": {
+      "M2/bibtex.parquet": "e3d5de400898030f996742ab2932daa6651391e45d1de16fb50cfd72614047ad",
+      "M2/elements.parquet": "eca7465ea5fcad8edbb3ef86fa8f4f840beeecbc33457c432fca5c172ec2e513",
+      "M2/hierarchy.parquet": "083f6fe08aa7baf2da3526ec6bdc65b39a386b0d5149d2421c2f37b9e3ceaa47",
+      "M2/manifest.json": "3153175859b3ed21306f7484a28697a6fea4babc6c9ce145b22c5ea2ed411e63"
+    },
+    "kien": {
+      "M2/bibtex.parquet": "0865180e3060d43c359cd89607433e7f7e28a83764dce73d3ee8b8669b656b2b",
+      "M2/elements.parquet": "673c3bfc4ae0900f9f8b7f1961ca7cf7fde3f8d27225d7092c6d8fa574aa4c70",
+      "M2/hierarchy.parquet": "ecc29a5b68d75c83873cb0e6a5bb207de470b474c22c6e899400ef245b94dc9f",
+      "M2/manifest.json": "504583e7aa12571db9e80fc32d38a396050a0cfb0b9ef52ddc5f5d0a18095003"
+    },
+    "Tan": {
+      "M2/bibtex.parquet": "09d4c8ea00bc18417a5310fbe84ef17f44c48796f7b6c0c7cf163d146dd9a519",
+      "M2/elements.parquet": "0eea014458b41bc06dbb86e6120b6f904106ae89c6271a1f781e3ba13ecfbf7f",
+      "M2/hierarchy.parquet": "f2fed8841ae5986d44a46e255c16e71eb42b03f4aa77d358b9c5c74e4a09e0d6",
+      "M2/manifest.json": "b009684fe559e023f2d6cfadf47be7e4c5b0750e644a3ed5379bcf5a78516264"
+    },
+    "theanh": {
+      "M2/bibtex.parquet": "11ae36c03c33814c02fc9722b7ae1cadd6ed277b94da957adb346ffdd2e0f467",
+      "M2/elements.parquet": "55f40993dd84f727b2a408401957e42ab67a7e7c86a3a4b3a180a91c7f226f80",
+      "M2/hierarchy.parquet": "8403d5a218d1f567a2078b47e6c90bb48293aded7dea8eb123c64009e4c9df04",
+      "M2/manifest.json": "d99fa41f5915b7111ed2ea4e52d9f582536539630b26a403a4dc5734b1ca302a"
+    }
+  }
+}

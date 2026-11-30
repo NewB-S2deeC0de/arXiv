@@ -55,3 +55,6 @@ contributes zero. Entries with null ground truth are excluded from the score.
 Reproducing the score requires the E1 ground-truth and publication-split
 artifacts used for the release. In the report, `n_queries` counts matching
 labels and `n_no_match` counts excluded, labelled no-match entries.
+The release report includes the same counts and MRR@5 for the manual and
+auto label pools. Auto labels are silver. A pool with no matching queries
+has a null MRR@5.

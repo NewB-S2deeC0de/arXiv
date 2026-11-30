@@ -10,9 +10,12 @@ from __future__ import annotations
 import argparse
 from collections import defaultdict
 import hashlib
+from importlib.metadata import version
 from itertools import groupby
 import json
 from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -31,7 +34,8 @@ from .features import (
     extract_features,
     text_of,
 )
-from .validate_predictions import read_partitions
+from .validate_predictions import read_matching_scope
+from .release import add_run_mode, digest, snapshot, verify_release, write_receipt
 
 PARTITIONS = ('train', 'valid', 'test')
 CANDIDATE_COLUMNS = tuple(f'cand_{index}' for index in range(1, 6))
@@ -124,39 +128,6 @@ def resolve_input_path(value: str | Path | None, default: str | Path) -> Path:
         if found != path:
             raise ValueError(f'invalid snapshot input: {path}')
     return path
-
-
-def load_groundtruth(path: str | Path) -> pd.DataFrame:
-    """Read and validate the four-column E1 ground-truth table."""
-
-    frame = _read_parquet(path)
-    _require_columns(frame, _GROUNDTRUTH_COLUMNS, 'groundtruth')
-    frame = frame.copy()
-    frame['arxiv_id'] = frame['arxiv_id'].map(text_of)
-    frame['citation_key'] = frame['citation_key'].map(text_of)
-    frame['partition'] = frame['partition'].map(lambda value: text_of(value).lower())
-    invalid = sorted(set(frame['partition']) - set(PARTITIONS))
-    if invalid:
-        raise ValueError(f'invalid groundtruth partitions: {", ".join(invalid)}')
-    if frame['arxiv_id'].eq('').any() or frame['citation_key'].eq('').any():
-        raise ValueError('groundtruth arxiv_id and citation_key must be non-empty')
-    duplicates = frame.duplicated(subset=['arxiv_id', 'citation_key'], keep=False)
-    if duplicates.any():
-        row = frame.loc[duplicates].iloc[0]
-        raise ValueError(f'groundtruth: duplicate key {(row.arxiv_id, row.citation_key)!r}')
-    return frame
-
-
-def partition_by_publication(groundtruth: pd.DataFrame) -> dict[str, str]:
-    """Return one partition per publication, rejecting conflicting labels."""
-
-    result: dict[str, str] = {}
-    for arxiv_id, group in groundtruth.groupby('arxiv_id', sort=False):
-        values = set(group['partition'])
-        if len(values) != 1:
-            raise ValueError(f'publication {arxiv_id} has conflicting partitions: {sorted(values)}')
-        result[arxiv_id] = next(iter(values))
-    return result
 
 
 def build_candidate_pairs(
@@ -417,29 +388,88 @@ def run(
     groundtruth_path: str | Path,
     output_dir: str | Path,
     splits_path: str | Path | None = None,
+    release_root: Path | None = None,
+) -> dict[str, Any]:
+    if release_root is None:
+        summary = _train_and_rank(bibtex_path=bibtex_path, references_path=references_path,
+                                  elements_path=elements_path, groundtruth_path=groundtruth_path,
+                                  output_dir=output_dir, splits_path=splits_path)
+        summary.pop("model_parameters")
+        return summary
+    if splits_path is None:
+        raise ValueError("Release training requires --splits")
+    destination = Path(output_dir).resolve()
+    if destination.exists():
+        raise ValueError(f"Choose a new release training directory: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as directory:
+        work = Path(directory)
+        inputs = {
+            name: snapshot(path, work / f"{name}.parquet")
+            for name, path in dict(bibtex=bibtex_path, references=references_path,
+                                   elements=elements_path, labels=groundtruth_path, splits=splits_path).items()
+        }
+        release = verify_release(release_root, **inputs)
+        repo = Path(__file__).resolve().parents[2]
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=repo, text=True,
+        ).strip()
+        implementation = {
+            f"src/matching/{name}": digest(Path(__file__).with_name(name))
+            for name in ("model.py", "features.py", "validate_predictions.py", "release.py")
+        }
+        staged = work / "outputs"
+        summary = _train_and_rank(
+            bibtex_path=inputs["bibtex"], references_path=inputs["references"],
+            elements_path=inputs["elements"], groundtruth_path=inputs["labels"],
+            splits_path=inputs["splits"], output_dir=staged,
+        )
+        receipt = {
+            "schema_version": 1, "status": "complete", "release": release, "code_commit": commit,
+            "implementation_sha256": implementation,
+            "features": list(FEATURE_NAMES), "model_parameters": summary.pop("model_parameters"),
+            "versions": {name: version(name) for name in ("lightgbm", "numpy", "pandas", "pyarrow",
+                                                          "scikit-learn")},
+            "counts": {name: summary[name] for name in ("pairs_total", "training_pairs",
+                                                       "positive_training_pairs", "predictions", "partitions")},
+            "predictions_raw_sha256": digest(staged / "predictions_raw.parquet"),
+            "model_sha256": digest(staged / "lgbm_model.txt"),
+        }
+        write_receipt(staged / "training_manifest.json", receipt)
+        staged.rename(destination)
+        summary["outputs"] = {
+            key: str(destination / Path(path).name) if path is not None else None
+            for key, path in summary["outputs"].items()
+        }
+        summary["outputs"]["training_manifest"] = str(destination / "training_manifest.json")
+        return summary
+
+
+def _train_and_rank(
+    *,
+    bibtex_path: str | Path,
+    references_path: str | Path,
+    elements_path: str | Path,
+    groundtruth_path: str | Path,
+    output_dir: str | Path,
+    splits_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run the full train-and-rank pipeline and return a JSON-safe summary."""
 
+    partitions, labelled = read_matching_scope(splits_path, groundtruth_path)
+    groundtruth = pd.DataFrame.from_records(
+        ({**row, 'partition': partitions[paper]} for (paper, _), row in labelled.items()),
+        columns=_GROUNDTRUTH_COLUMNS,
+    )
+    del labelled
     bibtex = _read_parquet(bibtex_path)
     references = _read_parquet(references_path)
-    groundtruth = load_groundtruth(groundtruth_path)
-    partitions = partition_by_publication(groundtruth)
-    if splits_path is not None:
-        expected = read_partitions(splits_path)
-        mismatches = sorted(
-            paper for paper in partitions.keys() | expected.keys()
-            if partitions.get(paper) != expected.get(paper)
-        )
-        if mismatches:
-            paper = mismatches[0]
-            raise ValueError(
-                f'groundtruth and publication split disagree for {paper!r}: '
-                f'{partitions.get(paper)!r} vs {expected.get(paper)!r}'
-            )
-
     pairs, bib_index, ref_index = build_candidate_pairs(
         bibtex, references, set(partitions)
     )
+    missing = partitions.keys() - {paper for paper, _ in bib_index}
+    if missing:
+        raise ValueError(f'Split publications absent from BibTeX: {sorted(missing)[:3]!r}')
     for row in groundtruth.itertuples(index=False):
         key = (row.arxiv_id, row.citation_key)
         if key not in bib_index:
@@ -481,6 +511,7 @@ def run(
             for partition in PARTITIONS
         },
         'outputs': outputs,
+        'model_parameters': model.get_params(),
     }
 
 
@@ -497,11 +528,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--splits', type=Path, help='Cross-check the E1 publication split before training')
     parser.add_argument('--output-dir', default='runtime/matching')
     parser.add_argument('--quiet', action='store_true')
+    add_run_mode(parser)
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.release_root is not None and (args.references is None or not Path(args.references).is_file()):
+        parser.error("Release training requires --references to name the merged Parquet file")
     references_path = resolve_input_path(args.references, 'runtime/exports')
     summary = run(
         bibtex_path=Path(args.bibtex),
@@ -510,6 +545,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         groundtruth_path=Path(args.groundtruth),
         output_dir=Path(args.output_dir),
         splits_path=args.splits,
+        release_root=args.release_root,
     )
     if not args.quiet:
         print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)

@@ -43,7 +43,9 @@ each contain four manual and four auto publications. Hiếu reports TA accepted
 a replacement split or the reuse of predictions from a different partition.
 
 Use `runtime/matching/e1_handoff/publication_split.parquet` for publication
-assignment. Before metrics, inner join predictions to labeled keys using
+assignment. E2 fits the TF-IDF vocabulary and IDF on BibTeX and reference
+titles from train publications and uses that index for valid and test.
+Before metrics, inner join predictions to labeled keys using
 `(arxiv_id, citation_key, partition)`. A null target on a labeled key is a
 confirmed no-match, whereas an absent key is unlabeled. MRR@5 includes only
 matching labels with a non-null target and reports excluded no-match labels
@@ -82,38 +84,55 @@ $m1 = "$m3/corpus/m1"
 $m2 = "$m3/corpus/m2"
 $labels = "$m3/groundtruth.parquet"
 $splits = "$m3/e1_handoff/publication_split.parquet"
+$run = "$m3/e3-release-run"
 ```
 
-Train and rank with E2:
+Use a new run directory. Release mode verifies the frozen E1 labels and
+publication split plus all five corpus tables against the tracked release
+pins. The corpus pin file also records the four members' M2 manifest and
+output checksums. Train and rank with E2:
 
 ```powershell
 python -m matching.model `
+  --release-root "$m3" `
   --bibtex "$m2/bibtex.parquet" --references "$m1/references.parquet" `
   --elements "$m2/elements.parquet" --groundtruth "$labels" `
-  --splits "$splits" --output-dir "$m3"
+  --splits "$splits" --output-dir "$run"
 ```
 
 Build and validate the final table:
 
 ```powershell
 python -m matching.validate_predictions `
-  --output "$m3/predictions.parquet" --splits "$splits" `
+  --release-root "$m3" --output "$run/predictions.parquet" --splits "$splits" `
   --bibtex "$m2/bibtex.parquet" --references "$m1/references.parquet" `
-  --labels "$labels" --model-output "$m3/predictions_raw.parquet"
+  --labels "$labels" --model-output "$run/predictions_raw.parquet"
 ```
 
-To validate a final table supplied by the matching team, replace
-`--output` with `--predictions` and omit `--model-output`. If the ranking
-file contains only `arxiv_id`, `citation_key`, and the five candidate
-columns, pass it with `--rankings` when building the final table.
+Build verifies `training_manifest.json` beside the raw predictions and writes
+`predictions.receipt.json` beside the final table. Keep the receipts with the
+artifacts from the same run. To validate a final table directly, use
+`--predictions` and omit `--release-root` and `--model-output`.
+To build from a rankings-only input for development, use `--dev --rankings`.
+
+For development with an E1 handoff that contains only four-column ground
+truth, omit `--splits` in train, build, metrics, and stage and use `--dev`.
+Each command derives the same publication assignment from the existing
+`partition` column and rejects duplicate label keys or conflicting
+partitions. If there is a separate list of assigned publications, supply it
+as `--splits` with columns `arxiv_id` and `partition` to include papers with
+BibTeX and no labelled entries. An explicit split also supports
+three-column ground truth. Release mode uses the frozen E1 files, including
+the `label_pool` column in the separate split.
 
 Generate the MRR@5 report after validation succeeds:
 
 ```powershell
 python -m matching.metrics `
-  --predictions "$m3/predictions.parquet" --labels "$labels" `
-  --splits "$splits" `
-  --out "$m3/mrr_report.json"
+  --release-root "$m3" --predictions "$run/predictions.parquet" `
+  --labels "$labels" --splits "$splits" `
+  --bibtex "$m2/bibtex.parquet" --references "$m1/references.parquet" `
+  --out "$run/mrr_report.json"
 ```
 
 Evaluation checks the partition of every prediction against the split.
@@ -122,15 +141,18 @@ The report gives MRR@5 and the number of matching queries independently for
 five contributes zero. The report counts labelled no-match entries separately
 and excludes them and unlabelled entries from the denominator. A partition
 with no matching queries has no MRR@5 and the command fails.
+The `by_label_pool` section gives manual and auto query counts, no-match
+counts, and MRR@5. A pool with zero matching queries has a null score.
 
 Stage the publishable Parquet shards and the [Dataset Card](huggingface/README.md)
 in a new output directory:
 
 ```powershell
 python -m matching.upload_hf stage `
-  --dataset-dir "$m3/hf_dataset" --m1-export "$m1" --m2-output "$m2" `
-  --predictions "$m3/predictions.parquet" --splits "$splits" `
-  --labels "$labels" --mrr-report "$m3/mrr_report.json"
+  --release-root "$m3" --dataset-dir "$run/hf_dataset" `
+  --m1-export "$m1" --m2-output "$m2" `
+  --predictions "$run/predictions.parquet" --splits "$splits" `
+  --labels "$labels" --mrr-report "$run/mrr_report.json"
 ```
 
 Stage checks cross-table keys, prediction coverage, card paths and row counts.
@@ -139,13 +161,15 @@ the five corpus tables in full, selecting the six publication fields for
 `papers`, and partitions each table into shards of at most 50,000 rows by
 default. Use `--shard-rows` to set a different row count. Stage recalculates the
 evaluation and verifies the supplied report when `--mrr-report` is present.
-It records the scores, query counts, no-match counts, and SHA-256 digests of
-inputs in both the staged card and the local `package_manifest.json`. Use
-`--card` to include versioned links to the E1 inputs actually used and the
-corpus provenance for this release. To reproduce scores from a Hub checkout,
-point `matching.metrics --predictions` to its `data/predictions` directory and
-use the same frozen E1 inputs. Upload verifies staged file digests against
-the manifest before contacting the Hub.
+It records the scores, query counts, no-match counts, input hashes, E1
+release, and training receipt in the staged card and package manifest. Each
+invocation reads from a private copy of the files it processes. Reserve
+temporary space for the input copies and staged output. Upload requires a
+release package and verifies the staged digests before contacting the Hub.
+For development data, pass `--dev` to train, build, metrics, and stage.
+To reproduce the group score from shards, use `matching.metrics --dev` with
+the group prediction shards and the same frozen E1 labels, split, BibTeX, and
+references.
 
 Each member extracts the six tables for their assigned publications from
 the validated group package. Use the `papers.parquet` from that member's
@@ -155,8 +179,8 @@ range. The card identifies the reported MRR@5 as group-wide.
 
 ```powershell
 python -m matching.upload_hf extract-member `
-  --group-dir "$m3/hf_dataset" --member-papers "path/to/member/M1/papers.parquet" `
-  --dataset-dir "$m3/hf_member"
+  --group-dir "$run/hf_dataset" --member-papers "path/to/member/M1/papers.parquet" `
+  --dataset-dir "$run/hf_member"
 ```
 
 Each member authenticates to Hugging Face with their own account and
@@ -164,7 +188,7 @@ uploads their extracted package:
 
 ```powershell
 python -m matching.upload_hf upload `
-  --dataset-dir "$m3/hf_member" --repo-id OWNER/DATASET
+  --dataset-dir "$run/hf_member" --repo-id OWNER/DATASET
 ```
 
 The command prints the dataset and commit URLs. Check the dataset in a

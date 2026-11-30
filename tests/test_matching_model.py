@@ -157,8 +157,9 @@ def test_run_is_deterministic(tmp_path):
 
 @pytest.mark.parametrize(('change', 'message'), [
     ('duplicate', 'duplicate key'),
-    ('unlabelled_publication', 'publication split disagree'),
-    ('partition', 'publication split disagree'),
+    ('paper_without_bibtex', 'Split publications absent from BibTeX'),
+    ('paper_outside_split', 'outside the publication split'),
+    ('partition', 'wrong partition'),
     ('target', 'outside its reference pool'),
     ('citation_key', 'absent from BibTeX'),
 ])
@@ -168,8 +169,10 @@ def test_run_rejects_groundtruth_contract_errors_before_training(tmp_path, monke
     splits = {row['arxiv_id']: row['partition'] for row in groundtruth}
     if change == 'duplicate':
         groundtruth.append(groundtruth[0])
-    elif change == 'unlabelled_publication':
+    elif change == 'paper_without_bibtex':
         splits['p4'] = 'test'
+    elif change == 'paper_outside_split':
+        del splits['p2']
     elif change == 'partition':
         splits['p2'] = 'test'
     elif change == 'target':
@@ -192,6 +195,36 @@ def test_run_rejects_groundtruth_contract_errors_before_training(tmp_path, monke
             elements_path=paths['elements'], groundtruth_path=paths['groundtruth'],
             splits_path=split_path, output_dir=tmp_path / 'model',
         )
+
+
+def test_model_and_validator_share_three_column_handoff(tmp_path):
+    from matching.validate_predictions import build_predictions
+
+    paths = _fixture(tmp_path)
+    labels = pq.read_table(paths['groundtruth'])
+    splits = tmp_path / 'publication_split.parquet'
+    pq.write_table(pa.Table.from_pylist([
+        {'arxiv_id': 'p1', 'partition': 'train'},
+        {'arxiv_id': 'p2', 'partition': 'valid'},
+        {'arxiv_id': 'p3', 'partition': 'test'},
+    ]), splits)
+    # p3 belongs to the split and has BibTeX, but has no ground-truth rows.
+    pq.write_table(labels.slice(0, 3).drop(['partition']), paths['groundtruth'])
+    summary = run(
+        bibtex_path=paths['bibtex'], references_path=paths['references'],
+        elements_path=paths['elements'], groundtruth_path=paths['groundtruth'],
+        splits_path=splits, output_dir=tmp_path / 'model',
+    )
+    assert summary['training_pairs'] == 6
+    final = tmp_path / 'predictions.parquet'
+    assert build_predictions(final, splits, paths['bibtex'], paths['references'],
+                             paths['groundtruth'], summary['outputs']['predictions_raw'],
+                             model_output=True) == 4
+    unlabelled = pq.read_table(final).to_pylist()[-1]
+    assert unlabelled['arxiv_id'] == 'p3'
+    assert unlabelled['partition'] == 'test'
+    assert unlabelled['groundtruth_arxiv_id'] is None
+    assert {unlabelled['cand_1'], unlabelled['cand_2']} == {'t1', 't2'}
 
 
 def test_discover_reference_path_ignores_hidden_and_staging_and_requires_manifest(tmp_path):

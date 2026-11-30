@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -6,6 +7,7 @@ import pytest
 import yaml
 
 from crawler.export import PAPER_SCHEMA, REFERENCE_SCHEMA
+from crawler.storage import digest
 from matching.metrics import evaluate_predictions, evaluation_report, reciprocal_rank_at_5
 from matching.upload_hf import DEFAULT_CARD, SCHEMAS, extract_member_dataset, stage_dataset, upload_dataset
 from matching.validate_predictions import (
@@ -367,3 +369,175 @@ def test_real_model_output_round_trip(inputs, tmp_path):
         actual = pq.read_table(destination / "data" / name)
         assert actual.schema.equals(schema)
         assert actual.to_pylist() == expected.to_pylist()
+
+
+def test_release_round_trip_and_rejects_mismatched_inputs(inputs, tmp_path, monkeypatch):
+    import matching.release as release
+    from matching.model import run
+
+    root = tmp_path / "release"
+    handoff = root / "e1_handoff"
+    handoff.mkdir(parents=True)
+    config = tmp_path / "config"
+    config.mkdir()
+    monkeypatch.setattr(release, "CONFIG", config)
+    split_rows = pq.read_table(inputs["splits"]).to_pylist()
+    for row in split_rows:
+        row["label_pool"] = "manual" if row["partition"] == "test" else "auto"
+    splits = write_rows(handoff / "publication_split.parquet", split_rows)
+    partitions = {row["arxiv_id"]: row["partition"] for row in split_rows}
+    labels = write_rows(root / "groundtruth.parquet", [
+        {**row, "partition": partitions[row["arxiv_id"]]}
+        for row in pq.read_table(inputs["labels"]).to_pylist()
+    ])
+    refs = pq.read_table(inputs["references"])
+    write_rows(inputs["references"], refs.to_pylist() + [
+        {"arxiv_id": split_rows[0]["arxiv_id"], "ref_arxiv_id": "hep-th/9901001"},
+    ], refs.schema)
+    sources = {
+        name: inputs[group] / f"{name}.parquet"
+        for name, group in release.TABLE_GROUPS.items()
+    }
+    for name, group in release.TABLE_GROUPS.items():
+        target = root / "corpus" / group / f"{name}.parquet"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        release.snapshot(sources[name], target)
+    pins = {name: {"rows": pq.ParquetFile(path).metadata.num_rows, "sha256": digest(path)}
+            for name, path in sources.items()}
+    e1_manifest = handoff / "manifest.json"
+    e1_manifest.write_text(json.dumps({
+        "input_artifacts": {name: pins[name] for name in ("papers", "references", "bibtex")},
+        "artifact_checksums": {"groundtruth.parquet": digest(labels),
+                               "e1_handoff/publication_split.parquet": digest(splits)},
+    }))
+    e1_hash = digest(e1_manifest)
+    (handoff / "_SUCCESS").write_text(e1_hash)
+    (config / "matching-e1-release.json").write_text(json.dumps({
+        "release_id": "fixture", "handoff_manifest_sha256": e1_hash,
+        "view_url": "https://example.test/release", "split": {"members": 1},
+    }))
+    (config / "matching-e3-corpus.json").write_text(json.dumps({
+        "schema_version": 1, "e1_release": "fixture", "tables": pins,
+        "member_m2_sha256": {"fixture": {f"M2/{name}": "0" * 64 for name in
+                                        ("manifest.json", "bibtex.parquet", "elements.parquet",
+                                         "hierarchy.parquet")}},
+    }))
+
+    train_args = dict(bibtex_path=inputs["bibtex"], references_path=inputs["references"],
+                      groundtruth_path=labels, splits_path=splits, output_dir=tmp_path / "training",
+                      release_root=root)
+    with pytest.raises(FileNotFoundError):
+        run(**train_args, elements_path=tmp_path / "missing.parquet")
+    outputs = run(**train_args, elements_path=sources["elements"])["outputs"]
+    raw = Path(outputs["predictions_raw"])
+    args = (inputs["output"], splits, inputs["bibtex"], inputs["references"], labels, raw)
+    original_raw = raw.read_bytes()
+    raw.write_bytes(original_raw + b"unexpected")
+    with pytest.raises(ValueError, match="checksum differs"):
+        build_predictions(*args, model_output=True, release_root=root)
+    raw.write_bytes(original_raw)
+    assert build_predictions(*args, model_output=True, release_root=root) == 4
+
+    report = evaluation_report(inputs["output"], labels, splits)
+    assert report["test"]["by_label_pool"]["manual"]["n_no_match"] == 1
+    assert report["test"]["by_label_pool"]["manual"]["mrr_at_5"] == report["test"]["mrr_at_5"]
+    assert report["test"]["by_label_pool"]["auto"] == {
+        "n_queries": 0, "n_no_match": 0, "mrr_at_5": None,
+    }
+    from matching.metrics import main as metrics_main
+
+    report_path = tmp_path / "official-report.json"
+    monkeypatch.setattr("sys.argv", [
+        "metrics", "--release-root", str(root), "--out", str(report_path),
+        "--predictions", str(inputs["output"]), "--labels", str(labels), "--splits", str(splits),
+        "--bibtex", str(inputs["bibtex"]), "--references", str(inputs["references"]),
+    ])
+    metrics_main()
+    assert json.loads(report_path.read_text()) == report
+    stage_args = (inputs["m1"], inputs["m2"], inputs["output"], splits, labels, DEFAULT_CARD)
+    papers = inputs["m1"] / "papers.parquet"
+    original_papers = papers.read_bytes()
+    pq.write_table(pq.read_table(papers).slice(0, 3), papers)
+    destination = tmp_path / "official"
+    with pytest.raises(ValueError, match="Release corpus mismatch: papers"):
+        stage_dataset(destination, *stage_args, release_root=root)
+    assert not destination.exists()
+    papers.write_bytes(original_papers)
+    elements = inputs["m2"] / "elements.parquet"
+    original_elements = elements.read_bytes()
+    write_rows(elements, [{"element_id": "different", "arxiv_id": split_rows[0]["arxiv_id"],
+                           "kind": "document"}], ELEMENTS_SCHEMA)
+    with pytest.raises(ValueError, match="Release corpus mismatch: elements"):
+        stage_dataset(destination, *stage_args, release_root=root)
+    elements.write_bytes(original_elements)
+    final_receipt = release.receipt_path(inputs["output"])
+    receipt = release.read_json(final_receipt)
+    release.write_receipt(final_receipt, {**receipt, "predictions_sha256": "0" * 64})
+    with pytest.raises(ValueError, match="receipt does not match"):
+        stage_dataset(destination, *stage_args, release_root=root)
+    release.write_receipt(final_receipt, receipt)
+    stage_dataset(destination, *stage_args, release_root=root, mrr_report=report_path)
+    manifest = json.loads((destination / "package_manifest.json").read_text())
+    assert manifest["mode"] == "release"
+    assert manifest["prediction_receipt"]["training"]["predictions_raw_sha256"] == digest(raw)
+    assert manifest["evaluation"] == report
+
+
+def test_metrics_cli_rejects_invalid_top_five(inputs, tmp_path, monkeypatch):
+    from matching.metrics import main
+
+    build(inputs)
+    rows = pq.read_table(inputs["output"]).to_pylist()
+    row = next(row for row in rows if row["partition"] == "test")
+    row["cand_1"] = None
+    write_rows(inputs["output"], rows, PREDICTIONS_SCHEMA)
+    report = tmp_path / "report.json"
+    monkeypatch.setattr("sys.argv", [
+        "metrics", "--dev", "--out", str(report),
+        *[item for name in ("splits", "labels", "bibtex", "references")
+          for item in (f"--{name}", str(inputs[name]))],
+        "--predictions", str(inputs["output"]),
+    ])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 1
+    assert not report.exists()
+
+
+@pytest.mark.parametrize("invalid", ["not-an-arxiv-id", "1706.00001v2", " 1706.00001"])
+def test_stage_rejects_invalid_references_outside_split(inputs, tmp_path, invalid):
+    build(inputs)
+    refs = pq.read_table(inputs["references"])
+    write_rows(inputs["references"], refs.to_pylist() + [
+        {"arxiv_id": "2410.99999", "ref_arxiv_id": invalid},
+    ], refs.schema)
+    destination = tmp_path / "dataset"
+    with pytest.raises(ValueError, match="2410.99999.*invalid arXiv ID"):
+        stage_dataset(destination, *(inputs[key] for key in
+                      ("m1", "m2", "output", "splits", "labels")), DEFAULT_CARD)
+    assert not destination.exists()
+
+
+def test_stage_uses_snapshot_when_predictions_change(inputs, tmp_path, monkeypatch):
+    import matching.upload_hf as upload
+
+    build(inputs)
+    before = evaluation_report(inputs["output"], inputs["labels"], inputs["splits"])
+    write_shards = upload._write_shards
+    rows = pq.read_table(inputs["output"]).to_pylist()
+    match = next(row for row in rows if row["partition"] == "test" and row["groundtruth_arxiv_id"])
+    match["cand_1"], match["cand_2"] = match["cand_2"], match["cand_1"]
+
+    def mutate_source(source, *args):
+        if source.name == "predictions.parquet":
+            write_rows(inputs["output"], rows, PREDICTIONS_SCHEMA)
+        return write_shards(source, *args)
+
+    monkeypatch.setattr(upload, "_write_shards", mutate_source)
+    destination = tmp_path / "dataset"
+    stage_dataset(destination, *(inputs[key] for key in
+                  ("m1", "m2", "output", "splits", "labels")), DEFAULT_CARD)
+    staged = evaluation_report(destination / "data/predictions", inputs["labels"], inputs["splits"])
+    assert staged["test"] == before["test"]
+    assert evaluation_report(inputs["output"], inputs["labels"], inputs["splits"])["test"] != before["test"]
+    assert json.loads((destination / "package_manifest.json").read_text())["evaluation"] == before

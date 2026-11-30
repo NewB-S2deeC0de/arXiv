@@ -411,6 +411,7 @@ dependency trước khi chạy vì E2 bổ sung `pandas`, `scikit-learn`, `rapid
 ```bash
 python -m pip install -r src/requirements.txt
 PYTHONPATH=src python -m matching.model \
+  --dev \
   --bibtex runtime/parsed/bibtex.parquet \
   --references runtime/exports/EXPORT_ID/references.parquet \
   --elements runtime/parsed/elements.parquet \

@@ -149,7 +149,40 @@ def validate_predictions(predictions, splits, bibtex, references, labels=None):
     return _validate_table(pq.read_table(predictions), partitions, entries, references, labelled)
 
 
-def build_predictions(output, splits, bibtex, references, labels, rankings, *, model_output=False):
+def build_predictions(output, splits, bibtex, references, labels, rankings, *, model_output=False,
+                      release_root=None):
+    if release_root is None:
+        return _build_predictions(output, splits, bibtex, references, labels, rankings, model_output)
+    from .release import (digest, read_json, receipt_path, snapshot, verify_release,
+                          verify_training, write_receipt)
+
+    if not model_output or splits is None:
+        raise ValueError("Release build requires --model-output and --splits")
+    output, rankings = Path(output), Path(rankings)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as directory:
+        work = Path(directory)
+        sources = {
+            name: snapshot(path, work / f"{name}.parquet")
+            for name, path in dict(splits=splits, bibtex=bibtex, references=references, labels=labels).items()
+        }
+        raw = snapshot(rankings, work / "raw.parquet")
+        release = verify_release(release_root, **sources)
+        training = read_json(rankings.parent / "training_manifest.json")
+        verify_training(training, release)
+        if (training["predictions_raw_sha256"] != digest(raw)
+                or training["model_sha256"] != digest(rankings.parent / "lgbm_model.txt")):
+            raise ValueError("Raw predictions or model checksum differs from the training receipt")
+        staged = work / "predictions.parquet"
+        count = _build_predictions(staged, **sources, rankings=raw, model_output=True)
+        receipt = {"schema_version": 1, "status": "complete", "training": training,
+                   "predictions_sha256": digest(staged)}
+        staged.replace(output)
+        write_receipt(receipt_path(output), receipt)
+    return count
+
+
+def _build_predictions(output, splits, bibtex, references, labels, rankings, model_output):
     partitions, labelled = read_matching_scope(splits, labels)
     entries = _read_expected_entries(partitions, bibtex)
     if model_output:
@@ -184,6 +217,8 @@ def build_predictions(output, splits, bibtex, references, labels, rankings, *, m
 
 
 def main():
+    from .release import add_run_mode
+
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--predictions", type=Path, help="Validate an existing table")
@@ -195,17 +230,23 @@ def main():
     ranking_source = parser.add_mutually_exclusive_group()
     ranking_source.add_argument("--rankings", type=Path)
     ranking_source.add_argument("--model-output", type=Path, help="E2 predictions_raw.parquet")
+    add_run_mode(parser, required=False)
     args = parser.parse_args()
     sources = (args.splits, args.bibtex, args.references)
     try:
         if args.output:
+            if not args.dev and args.release_root is None:
+                parser.error("--output requires --release-root or --dev")
             if args.labels is None or (args.rankings is None and args.model_output is None):
                 parser.error("--output requires --labels and either --rankings or --model-output")
             count = build_predictions(
                 args.output, *sources, args.labels, args.rankings or args.model_output,
                 model_output=args.model_output is not None,
+                release_root=args.release_root,
             )
         else:
+            if args.release_root is not None:
+                parser.error("--release-root is used with --output")
             if args.rankings is not None or args.model_output is not None:
                 parser.error("--rankings and --model-output are only used with --output")
             count = validate_predictions(args.predictions, *sources, args.labels)
