@@ -1,0 +1,2 @@
+# Keep checksum-bound E1 delivery bytes identical on Windows and Linux.
+runtime/matching/** -text whitespace=cr-at-eol

@@ -8,10 +8,8 @@ __pycache__/
 # Keep working notes local; force-add a Markdown file only when explicitly requested.
 docs/*
 !docs/matching-e3.md
-!docs/huggingface/
-docs/huggingface/*
-!docs/huggingface/README.md
 
 scratch
 
-.work/
+# Real E1 releases stay outside source control, including internal groundtruth,
+# manual labels, plans, evidence archives, QC packets and generated reports.
