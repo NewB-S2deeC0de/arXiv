@@ -462,3 +462,297 @@ Chạy test offline của E2:
 ```bash
 python -m pytest -q tests/test_matching_features.py tests/test_matching_model.py
 ```
+
+## Milestone 3 · E1 Ground Truth & Heuristic Matcher
+
+Bản bàn giao E1 dùng corpus 20.000 publication của 4 thành viên. Có 400 nhãn
+manual trên 20 publication và 595.650 nhãn heuristic trên 9.175 publication
+khác nhau, tổng cộng 596.050 dòng. Quyết định, tên reviewer và thời gian của
+nhãn manual gốc được giữ nguyên. Nhóm áp dụng quota cho 4 thành viên:
+
+| Tập | Publication manual | Publication auto | Entry |
+| --- | ---: | ---: | ---: |
+| train | 12 | 9.167 | 595.494 |
+| valid | 4 | 4 | 280 |
+| test | 4 | 4 | 276 |
+
+Chia theo publication bằng seed 42; một publication chỉ thuộc một tập.
+[Đề M3, Data Modeling](https://hcmus-cs-ta.github.io/lab-book/intro-ds/statement/matching/)
+ghi rõ số publication valid/test tính theo từng thành viên. Nhóm 4 người dùng
+4 manual + 4 auto cho mỗi tập; Hiếu đã xác nhận TA chấp nhận phương án này.
+Giữ nguyên release, không đổi partition hay huấn luyện lại chỉ vì review đọc
+thiếu đoạn quy định per-member.
+
+### File bàn giao
+
+Dữ liệu thực **không nằm trong repository source**. Cây sau là thư mục local
+sau khi tải/mount release. Locator được track tại
+`config/matching-e1-release.json`, pin ZIP và manifest bằng SHA256. Release
+`e1-d7bb40a` giữ nguyên 42 file đã bàn giao, gồm nhãn, plans, split và evidence.
+ZIP đã được upload lên [Drive nhóm](https://drive.google.com/file/d/1mJhvG6HmVOAyIU4VwNEIzhGCeThbN5lL/view)
+và tải lại qua HTTPS không dùng phiên đăng nhập để kiểm SHA256.
+Locator chứa link tải cố định và trạng thái `published_sha256_verified`.
+Đã chạy `fetch-handoff` và strict deep verification bằng đúng source commit
+`19404c8ba8c00d3fa84cce514c71fdd8e1d30051` với ba bảng thật đã pin:
+`corpus_validation=passed`, 596.050 entry (400 manual + 595.650 auto), đủ
+5 evidence được giữ. Split không đổi: train 595.494, valid 280, test 276;
+seed 42. Đây là kiểm tra release E1, chưa phải benchmark E2/E3 hoặc QC thủ công.
+Không force-add Parquet, nhãn, archives hay reports vào Git.
+
+```text
+runtime/matching/
+├── groundtruth.parquet
+└── e1_handoff/
+    ├── publication_split.parquet
+    ├── label_audit.parquet
+    ├── validation_report.json
+    ├── manual_migration_receipts.json
+    ├── manifest.json
+    ├── _SUCCESS
+    ├── manual/                  # 4 file nhãn Parquet gốc
+    ├── plans/                   # 4 kế hoạch JSON tương ứng
+    ├── provenance/              # Corpus/freeze/run manifests, ledger và input SHA256
+    ├── evidence/                # Bằng chứng giữ nhãn gốc và xác nhận có phạm vi
+    └── reports/                 # Log, breakdown, benchmark giới hạn và mẫu QC
+```
+
+`groundtruth.parquet` có đúng bốn cột `arxiv_id`, `citation_key`,
+`groundtruth_arxiv_id`, `partition`. Target null biểu diễn không có match
+trong tập reference ứng viên của publication. `label_audit.parquet` lưu nguồn
+nhãn và reviewer; source path trong audit là dấu vết lần chạy gốc, không phải
+đường dẫn cấu hình bắt buộc của máy nhận. Manifest lưu checksum để kiểm tra
+khi bàn giao. Các bảng M1/M2 đầy đủ lấy từ [Drive dữ liệu nhóm](https://drive.google.com/drive/folders/1n-LCjKMnr0616VMHGKhaLy9IW2yHFqOB),
+không được sao chép vào Git. Groundtruth là artifact nội bộ hỗ trợ E1/E2/E3,
+không phải bảng thứ bảy trong dataset HF chính thức gồm sáu bảng.
+
+Toàn bộ `runtime/` bị bỏ qua bởi `.gitignore`. Dữ liệu từng xuất hiện trong
+lịch sử PR; việc bỏ tracking chỉ làm sạch tree hiện tại, không xóa lịch sử.
+Không tự force push hoặc rewrite history; nhóm/TA chốt cách merge/lịch sử PR.
+
+### Cài đặt và kiểm tra
+
+Từ thư mục gốc repo:
+
+```bash
+python -m pip install -r notebooks/requirements-labeling.txt
+PYTHONPATH=src python -m matching.groundtruth fetch-handoff --locator config/matching-e1-release.json --archive /path/to/handoff.zip --out runtime/matching
+PYTHONPATH=src python -m matching.groundtruth verify-handoff --verify runtime/matching
+python -m pytest -q tests/test_matching_*.py
+```
+
+PowerShell đặt biến môi trường bằng `$env:PYTHONPATH = 'src'`, rồi chạy
+`python -m matching.groundtruth verify-handoff --verify runtime/matching`. Lệnh kiểm tra checksum,
+schema, số dòng, enum, kế hoạch gốc, quota từng reviewer và toàn nhóm, seed,
+nguồn gốc từng publication, audit và bằng chứng giữ nhãn manual.
+Mặc định là `--mode strict`; `--mode integrity` chỉ kiểm tính nguyên vẹn và
+nhất quán nội bộ, không được dùng để tuyên bố đã nghiệm thu quota E1.
+E2 dùng trực tiếp `runtime/matching/groundtruth.parquet` như
+lệnh `matching.model` ở phần trên; vẫn cần cung cấp các bảng M1/M2 tương ứng.
+
+`fetch-handoff` chỉ ghi vào thư mục mới, kiểm ZIP SHA256, đường dẫn an toàn,
+manifest SHA256 và strict handoff trước khi công bố thư mục đích. Với URL
+release HTTPS đã được nhóm duyệt, dùng `--url` thay cho `--archive`. Checksum
+là kiểm tra nội dung đã pin, không phải chữ ký xác thực chống sửa có chủ ý.
+CI chạy tests synthetic trên Windows/Linux và job real-release tải ZIP từ
+locator để kiểm handoff. Workflow dispatch có thể cung cấp `release_url` thay
+thế nhưng SHA256 vẫn phải khớp. Job này không phải deep verification của
+corpus M1/M2 chưa tải; lệnh deep bên dưới cần đủ ba bảng đã pin.
+Hướng dẫn tích hợp E3 nằm trong `docs/matching-e3.md`.
+Để tải trực tiếp release đã công bố, bỏ `--archive /path/to/handoff.zip`;
+lệnh dùng `download_url` đã pin trong locator.
+
+Kiểm tra sâu trên corpus thực đã pin bằng checksum:
+
+```bash
+PYTHONPATH=src python -m matching.groundtruth verify-handoff --verify runtime/matching --mode strict --bibtex /release/m2/bibtex.parquet --references /release/m1/references.parquet --papers /release/m1/papers.parquet
+```
+
+Ba đường dẫn `/release/...` là ví dụ, thay bằng bảng hợp nhất đã chọn; không
+trỏ vào thư mục có nhiều snapshot rồi tự lấy bản mới nhất. Khi không truyền
+corpus, verifier ghi rõ `corpus_validation: not_requested`. Khi có đủ ba bảng,
+verifier đối chiếu SHA256, logical fingerprint, mọi key với BibTeX, target
+với references cùng publication và toàn bộ keys của các bài auto.
+
+`provenance/source_inputs.json` cung cấp Drive file ID và SHA256 của đầu vào
+từng thành viên để tải/kiểm tra lại; `manifest.json` pin checksum các bảng hợp
+nhất. Các locator có checksum giúp phát hiện thay đổi nội dung, không khẳng
+định thư mục Drive là kho bất biến. Ledger ghi cả bài chọn và bài loại.
+Source matcher gốc được lưu dạng `.py.txt` để đối chiếu checksum của lần auto,
+không phải module chạy mới.
+
+`evidence/acceptance.json` ghi người xác nhận Hiếu, chỉ thị đã nhận, số lượng
+và đúng các key được giữ. Giữ nguyên reviewer/thời gian gán nhãn gốc của Kiên.
+Source từng version, checksum, raw bibitem và vị trí ký tự được bàn giao để
+kiểm tra độc lập. Lệnh xuất nhóm yêu cầu `--acceptance /path/to/acceptance.json`;
+riêng cờ `--accept-retained-no-match` không thay thế bản xác nhận có phạm vi.
+`recovery_review.json` giữ bản ghi phục hồi trước xác nhận; quyết định chấp
+nhận cuối cùng nằm trong `acceptance.json`, không suy ra từ cờ pending lịch sử.
+
+Các fingerprint dùng chung quy tắc canonical: sắp xếp key, bỏ reference thiếu
+ID, gộp duplicate giống hệt và từ chối duplicate mâu thuẫn. Encoding SHA256 của
+input đã canonical giữ nguyên, nên fingerprint corpus đã bàn giao không đổi.
+
+### Báo cáo chất lượng và tích hợp E2/E3
+
+`reports/label_breakdown.json` ghi matched/no-match, positive rate và denominator
+theo manual/auto và train/valid/test. `reports/auto_qc_sample.parquet` chọn
+120 entry có seed để người gán nhãn kiểm tra: 20 matched và 20 no-match mỗi tập.
+Mẫu hiện chờ người kiểm tra, không phải 120 nhãn đã được xác nhận.
+
+Trên corpus đã chốt, E2 tạo 15.033.827 candidate pairs cho các publication
+được chọn, trong đó 14.959.848 pairs thuộc entry train đã gán nhãn. Đây là số
+đếm thực, không phải số entry nhân một số ứng viên giả định. Báo cáo benchmark
+giới hạn trong `reports/` không thay thế việc chạy toàn bộ E2/E3 trên máy đích.
+E1 không thay đổi code E2 hay cắt bớt nhãn để giảm RAM.
+
+`provenance/integration_contract.json` ghi đường dẫn split đúng, schema chín
+cột predictions và yêu cầu pin cả năm bảng nguồn. Các bảng elements/hierarchy
+hợp nhất cùng snapshot M2 còn cần nhóm E2/E3 cung cấp trước khi nghiệm thu
+pipeline cuối. Với E3, báo MRR@5 tổng hợp theo đề và thêm manual-only/auto-only,
+kèm denominator; không đổi schema predictions hoặc xem entry chưa gán là
+no-match. Nhãn auto là silver nên chỉ số trên auto không thay cho đánh giá
+độ đúng theo người gán nhãn.
+
+### Tạo candidate pool và gán nhãn
+
+`src/matching/candidate_pool.py` đọc BibTeX M2 và references M1, tạo toàn bộ
+cặp m × n trong từng publication. Entry không có ứng viên vẫn được giữ.
+
+Mở `notebooks/labeling_tool.ipynb`, chạy Cell 1 chuẩn bị công cụ, Cell 2 mở
+biểu mẫu, Cell 3 thao tác gán nhãn và Cell 4 kết thúc/bàn giao. Các path dữ
+liệu để trống cho người dùng tự điền. Nhãn được lưu ngay sau khi chọn;
+tiếp tục nhãn cũ phải dùng cùng kế hoạch và snapshot. Notebook Colab mặc định
+lấy source nhánh `feat/m3-labelling-heuristics` của PR #58, tạo checkout riêng
+theo ref, in commit thực tế và kiểm tra API `AnnotationNotebook` trước khi báo
+sẵn sàng. Không pull vào thư mục `arxiv_m3_e1` cũ. Checkout đã bị sửa hoặc sai
+receipt sẽ bị chặn, không tự reset. Local dùng source trong repo hiện tại.
+Sau khi merge, bản phát hành notebook có thể đổi ref mặc định sang main/tag;
+người triển khai cũng có thể đặt biến môi trường `ARXIV_E1_REF` trước Cell 1.
+
+CLI auto cho dữ liệu riêng, không cần thêm cell auto vào notebook manual:
+
+```bash
+PYTHONPATH=src python -m matching.auto_matcher --bibtex /path/to/bibtex.parquet --references /path/to/references.parquet --out runtime/auto_new --batch-publications 100 --workers 4
+```
+
+Thêm `--resume` với nguyên input, policy và cấu hình để tiếp tục các lô đã
+hoàn thành. `auto_matcher.py` chứa cả quy tắc matching và điều phối lô.
+Input phải được giữ bất biến trong toàn bộ phiên chạy. Writer giữ khóa
+`<output>.writer.lock` từ trước khi đọc cấu hình tới lúc công bố `_SUCCESS`;
+tiến trình thứ hai bị chặn. Thư mục tạm có mã session riêng và không xóa dữ
+liệu tạm của phiên khác. Run schema 3 copy input sang `_inputs/` riêng, kiểm
+SHA256 copy và đặt read-only; snapshot không được overwrite. Worker chỉ đọc
+snapshot và băm chính buffer truyền vào Parquet reader. Receipt batch ràng
+buộc với hash config gồm input, policy, implementation và batch selection.
+`implementation_checksums` pin `auto_matcher.py`, `candidate_pool.py` và source
+package standardization dùng cho DOI/helpers. Worker, resume và freeze đều
+đối chiếu code; sửa riêng dependency cũng chặn reuse batch cũ. Bản freeze lưu
+nguyên source đã pin để kiểm tra sau này.
+Như vậy worker không thể đọc B từ đường dẫn nguồn rồi ghi nhãn dưới hash A,
+kể cả source bị đổi A → B → A trong phiên. Trước `_SUCCESS`, writer kiểm lại
+cả source và snapshot. Nếu phát hiện drift, ghi `invalidated.json` trước khi
+nhả khóa; run đó không được resume dù source đã phục hồi. Giữ batch/log để
+điều tra và dùng output mới, không tự xóa batch lỗi. Run schema 1/2 không tự
+migrate sang schema 3. Verifier có nhánh đọc archive legacy, báo phạm vi
+`legacy_matcher_only`; không viết lại receipt cũ để giả định dependency đã pin.
+Nếu tiến trình bị kill để lại khóa, không xóa khóa khi còn parent/worker đang
+chạy. Công cụ cố ý không tự thu hồi khóa stale. Người vận hành phải dừng/xác
+minh toàn bộ parent và worker trên máy được ghi trong khóa, giữ bản sao khóa
+và log sự cố, rồi mới dời khóa sang tên lưu trữ để resume. Khi không xác minh
+được máy cũ, dùng output mới; không cưỡng ép ghi chung output.
+
+Cả writer một lượt và writer theo lô đều xuất checksum cho ba file
+`auto_labels.parquet`, `pair_evidence.parquet`, `review_queue.parquet`.
+Ground truth và công cụ review kiểm tra receipt trước khi đọc nhãn. Run cũ
+không có checksum bị từ chối: chạy lại từ input đã pin vào thư mục mới để tạo
+receipt mới; không có cờ bỏ qua kiểm tra hoặc tự băm rồi coi dữ liệu cũ là đã
+được xác minh.
+
+`matching.group_tools freeze --verify <freeze>` yêu cầu checksum của toàn bộ
+file trong thư mục đóng băng, gồm nhãn auto, pair evidence, review queue,
+danh sách chọn bài, đầu vào và receipts nguồn. Verifier kiểm tiếp receipt
+auto/corpus bên trong và đối chiếu fingerprint của chúng. Thư mục freeze là
+bất biến; lưu log kiểm tra và ghi chú ở ngoài thư mục đó.
+DOI hợp lệ trùng nhau cho match. Nếu thiếu DOI, matcher
+so tiêu đề bằng SequenceMatcher trên token đã chuẩn hóa/sắp xếp, ngưỡng
+0,85 và có ít nhất một họ tác giả trùng. Nhiều ứng viên đạt hoặc bằng chứng
+DOI mâu thuẫn đủ mạnh được giữ để review. Đây là policy
+`doi_or_title_surname_v2`, không phải phép tính RapidFuzz token-sort của E2.
+
+### Kiểm tra nguồn nhóm và evidence holds
+
+`matching.group_tools inputs` đối chiếu checksum của M1/M2 và fingerprint
+danh sách publication. Hai exporter hiện tại cùng dùng SHA256 của JSON danh
+sách ID đã sắp xếp (`sorted_publication_ids_json_v1`); fingerprint này chỉ
+chứng minh phạm vi publication, không chứng minh bytes source hay policy
+parser giống nhau. Nếu manifest M2 có `input_fingerprints` từng publication,
+chúng phải khớp checkpoint. Các bản có contract fingerprint khác không được
+so trực tiếp như cùng một phép băm.
+
+Thiếu manifest M2 hoặc fingerprint không thể đối chiếu sẽ chặn merge mặc định.
+Ngoại lệ phải có `compatibility_acceptance` trong source JSON, gồm
+`confirmed_by`, `recorded_at`, `reason`, `limitations` đúng các hạn chế được
+báo và `input_checksums` đúng SHA256 của `M1/manifest.json`,
+`M2/checkpoint.json`, `M2/bibtex.parquet`, thêm `M2/manifest.json` nếu có.
+Báo cáo vẫn ghi `source_assurance: reduced`; ngoại lệ không biến thành nguồn
+đã được chứng minh coherent. Cần pin cùng manifest M2 khi bàn giao elements
+và hierarchy cho E2/E3.
+
+`matching.groundtruth group --freeze <freeze> --out <new-output>` không cần
+file evidence nếu `manual_evidence_checks.json` rỗng. Khi có holds, dùng
+`--evidence-cases <cases.json>`: danh sách mỗi case chứa `source_member`,
+`publication`, `evidence_review`, `exact_recovery`, `evidence_source_root`,
+`acceptance`. Mỗi case có bản xác nhận riêng ràng buộc đúng file manual gốc,
+fingerprint và các entry; tất cả holds phải được phủ đúng một lần theo
+`(source_member, arxiv_id, citation_key)`. Không tự tạo xác nhận cho người dùng.
+Ba đường dẫn evidence cũ và `--acceptance` vẫn dùng được cho một case.
+
+Group export schema 2 ghi inventory `verification/cases.json` phiên bản 1,
+ràng buộc từng case với member, publication, manual gốc và acceptance. Để lắp
+portable handoff mới có thể tái lập, chạy:
+
+```bash
+PYTHONPATH=src python -m matching.groundtruth assemble-handoff --export /path/to/group-export --freeze /path/to/freeze --out /path/to/new-portable-release
+```
+
+Lệnh kiểm receipt, giữ byte nhãn/manual/plans, copy các case và source archives
+với checksum rồi chạy strict/deep verification trên corpus đã pin. Portable
+manifest schema 3 dùng inventory cho nhiều case; verifier yêu cầu phủ đúng mọi
+hold và đối chiếu từng bộ candidates với references thật khi chạy deep.
+Archive single-case cũ tiếp tục được đọc, không đổi nhãn hay bytes.
+
+E3 cần inner join predictions với ground truth theo
+`(arxiv_id, citation_key, partition)` trước khi tính metric. Giá trị target
+null trên key có nhãn là no-match hợp lệ; key không thuộc ground truth là
+chưa gán nhãn và phải loại bằng join, không loại mọi dòng target null.
+Schema chín cột predictions giữ nguyên. Full E2/E3 trên bộ năm bảng coherent,
+benchmark toàn bộ và QC 120 trường hợp vẫn là công việc cần hoàn tất riêng;
+test E1 không thay cho nghiệm thu pipeline đó.
+
+E1 được tổ chức thành năm module, bên cạnh hai module E2 có sẵn:
+
+| Module E1 | Chức năng |
+| --- | --- |
+| `candidate_pool.py` | Tạo ứng viên, kiểm tra định danh và fingerprint snapshot. |
+| `labeling.py` | Kế hoạch lấy mẫu, lưu nhãn, CLI, bảng gán nhãn và biểu mẫu notebook. |
+| `auto_matcher.py` | Heuristic matcher, xử lý theo lô và resume. |
+| `groundtruth.py` | Hợp nhất nhãn, chuyển đổi corpus nhóm, chia tập và kiểm tra bàn giao. |
+| `group_tools.py` | Ghép đầu vào nhiều thành viên và đóng băng tập auto. |
+
+Các lệnh phụ dùng cùng năm module này:
+
+```bash
+PYTHONPATH=src python -m matching.labeling plan --help
+PYTHONPATH=src python -m matching.group_tools inputs --help
+PYTHONPATH=src python -m matching.group_tools freeze --help
+PYTHONPATH=src python -m matching.groundtruth group --help
+```
+
+Không cần các module trung gian riêng cho notebook, bảng, batch hay handoff.
+Các công cụ xử lý nhóm yêu cầu đầu
+vào và bằng chứng của lần chạy gốc; bộ bàn giao không kèm toàn bộ runtime.
+Không bỏ kiểm tra fingerprint hoặc tự đổi entry thiếu dữ liệu thành no-match.
+
+Auto là nhãn heuristic (silver), không phải xác nhận thủ công toàn corpus.
+Tập 9.175 bài được lọc theo chất lượng và kết quả matcher, nên không dùng
+tỉ lệ đúng trên tập đó làm ước lượng không thiên lệch cho toàn bộ 20.000 bài.

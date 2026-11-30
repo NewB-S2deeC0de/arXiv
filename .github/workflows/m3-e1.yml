@@ -1,0 +1,65 @@
+name: M3 E1 checks
+
+on:
+  pull_request:
+    paths:
+      - 'src/matching/**'
+      - 'src/standardization/**'
+      - 'src/requirements.txt'
+      - 'tests/test_matching_*.py'
+      - 'notebooks/labeling_tool.ipynb'
+      - 'notebooks/requirements-labeling.txt'
+      - 'config/matching-e1-release.json'
+      - '.gitattributes'
+      - '.github/workflows/m3-e1.yml'
+  workflow_dispatch:
+    inputs:
+      release_url:
+        description: 'Optional approved HTTPS URL to the ZIP pinned in the release locator'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  matching:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONPATH: src
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r notebooks/requirements-labeling.txt
+      - name: E1 and E2 regression tests
+        shell: bash
+        run: python -m pytest tests/test_matching_*.py -q -p no:cacheprovider
+  real-release:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: src
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      RELEASE_URL: ${{ inputs.release_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r notebooks/requirements-labeling.txt
+      - name: Download pinned release and verify portable handoff
+        shell: bash
+        run: |
+          if [ -n "$RELEASE_URL" ]; then
+            python -m matching.groundtruth fetch-handoff --locator config/matching-e1-release.json --url "$RELEASE_URL" --out runtime/matching
+          else
+            python -m matching.groundtruth fetch-handoff --locator config/matching-e1-release.json --out runtime/matching
+          fi
