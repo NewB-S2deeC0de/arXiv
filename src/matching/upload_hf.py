@@ -16,6 +16,7 @@ from crawler.export import PAPER_SCHEMA, REFERENCE_SCHEMA
 from crawler.storage import digest
 from parser.contract import BIBTEX_SCHEMA, ELEMENTS_SCHEMA, HIERARCHY_SCHEMA
 
+from .metrics import evaluation_report
 from .validate_predictions import PREDICTIONS_SCHEMA, validate_predictions
 
 
@@ -56,7 +57,7 @@ def _write_shards(source, destination, schema, shard_rows):
 
 
 def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels, card,
-                  shard_rows=50_000):
+                  shard_rows=50_000, *, mrr_report=None):
     if destination.exists():
         raise ValueError(f"Choose a new staging path: {destination} already exists")
     if shard_rows <= 0:
@@ -69,6 +70,10 @@ def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels
     }
     if not pq.read_schema(predictions).equals(PREDICTIONS_SCHEMA):
         raise ValueError("predictions: expected the final M3 schema")
+    evaluation = evaluation_report(predictions, labels, splits)
+    source_hashes = {name: digest(path) for name, path in sources.items() if name != "predictions"}
+    if mrr_report is not None and json.loads(mrr_report.read_text(encoding="utf-8")) != evaluation:
+        raise ValueError("MRR report does not match the predictions, labels, split or scores")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as work:
         staged = Path(work) / "dataset"
@@ -76,7 +81,12 @@ def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels
         for name, schema in SCHEMAS.items():
             source_counts[name] = pq.ParquetFile(sources[name]).metadata.num_rows
             _write_shards(sources[name], staged / "data" / name, schema, shard_rows)
-        (staged / "README.md").write_bytes(card.read_bytes())
+        provenance = {"evaluation": evaluation, "corpus_sha256": source_hashes}
+        card_text = card.read_text(encoding="utf-8-sig").rstrip()
+        (staged / "README.md").write_text(
+            card_text + "\n\n## Evaluation provenance\n\n```json\n"
+            + json.dumps(provenance, indent=2) + "\n```\n", encoding="utf-8",
+        )
         shards = _check_package(staged)
         counts = {
             name: sum(pq.ParquetFile(path).metadata.num_rows for path in paths)
@@ -87,7 +97,9 @@ def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels
         _check_relations(shards, Path(work) / "integrity.sqlite")
         data = staged / "data"
         validate_predictions(data / "predictions", splits, data / "bibtex", data / "references", labels)
-        manifest = {"row_counts": counts, "checksums": _package_checksums(staged, shards)}
+        manifest = {
+            **provenance, "row_counts": counts, "checksums": _package_checksums(staged, shards),
+        }
         (staged / PACKAGE_MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         staged.rename(destination)
 
@@ -217,8 +229,9 @@ def main():
     stage.add_argument("--m1-export", type=Path, required=True)
     stage.add_argument("--m2-output", type=Path, required=True)
     stage.add_argument("--predictions", type=Path, required=True)
-    stage.add_argument("--splits", type=Path, required=True)
+    stage.add_argument("--splits", type=Path, help="Frozen E1 split, otherwise derive it from --labels")
     stage.add_argument("--labels", type=Path, required=True)
+    stage.add_argument("--mrr-report", type=Path, help="Verify an existing report against this package")
     stage.add_argument("--card", type=Path, default=DEFAULT_CARD)
     stage.add_argument("--shard-rows", type=int, default=50_000)
     upload = commands.add_parser("upload")
@@ -228,7 +241,7 @@ def main():
     try:
         if args.command == "stage":
             stage_dataset(args.dataset_dir, args.m1_export, args.m2_output, args.predictions,
-                          args.splits, args.labels, args.card, args.shard_rows)
+                          args.splits, args.labels, args.card, args.shard_rows, mrr_report=args.mrr_report)
             print(args.dataset_dir)
         else:
             upload_dataset(args.dataset_dir, args.repo_id)

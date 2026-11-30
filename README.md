@@ -415,7 +415,7 @@ PYTHONPATH=src python -m matching.model \
   --references runtime/exports/EXPORT_ID/references.parquet \
   --elements runtime/parsed/elements.parquet \
   --groundtruth runtime/matching/groundtruth.parquet \
-  --splits runtime/matching/publication_split.parquet \
+  --splits runtime/matching/e1_handoff/publication_split.parquet \
   --output-dir runtime/matching
 ```
 

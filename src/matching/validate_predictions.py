@@ -57,16 +57,15 @@ def read_partitions(splits):
     return partitions
 
 
-def read_scope(splits, bibtex):
-    """Return the authoritative partition map and expected BibTeX keys."""
-    partitions = read_partitions(splits)
+def _read_expected_entries(partitions, bibtex):
+    """Read the BibTeX keys covered by the supplied publication map."""
     bibtex_rows = pq.read_table(
         bibtex, columns=list(ENTRY_KEY),
         filters=[("arxiv_id", "in", list(partitions))],
     ).to_pylist()
     entries = set(_index(bibtex_rows, ENTRY_KEY, "bibtex"))
     _require_keys({paper_id for paper_id, _ in entries}, partitions.keys(), "split publications")
-    return partitions, entries
+    return entries
 
 
 def read_labels(path, partitions=None):
@@ -83,6 +82,27 @@ def read_labels(path, partitions=None):
     return labels
 
 
+def read_matching_scope(splits, labels):
+    """Read the frozen split or recover it from four-column E1 ground truth."""
+    if splits is not None:
+        partitions = read_partitions(splits)
+        return partitions, read_labels(labels, partitions) if labels is not None else None
+    if labels is None or "partition" not in pq.read_schema(labels).names:
+        raise ValueError("Supply --splits or E1 ground truth with a partition column")
+    columns = [*ENTRY_KEY, GROUNDTRUTH, "partition"]
+    labelled = _index(pq.read_table(labels, columns=columns).to_pylist(), ENTRY_KEY, "labels")
+    partitions = {}
+    for (paper, _), row in labelled.items():
+        partition = row["partition"]
+        if not isinstance(partition, str) or partition not in PARTITIONS:
+            raise ValueError(f"labels: {paper!r} has invalid partition {partition!r}")
+        if partitions.setdefault(paper, partition) != partition:
+            raise ValueError(f"labels: {paper!r} has conflicting partitions")
+    if not partitions:
+        raise ValueError("labels: no publications")
+    return partitions, labelled
+
+
 def _validate_table(table, partitions, entries, references, labels=None):
     if not table.schema.equals(PREDICTIONS_SCHEMA):
         raise ValueError(f"predictions: expected schema\n{PREDICTIONS_SCHEMA}\ngot\n{table.schema}")
@@ -90,13 +110,14 @@ def _validate_table(table, partitions, entries, references, labels=None):
     _require_keys(predictions.keys(), entries, "predictions")
     if labels is not None:
         _require_keys(labels.keys(), labels.keys() & entries, "labels")
-    reference_keys = {
-        (row["arxiv_id"], row["ref_arxiv_id"])
-        for row in pq.read_table(
-            references, columns=["arxiv_id", "ref_arxiv_id"],
-            filters=[("arxiv_id", "in", list(partitions))],
-        ).to_pylist()
-    }
+    pools = {paper: set() for paper in partitions}
+    for row in pq.read_table(
+        references, columns=["arxiv_id", "ref_arxiv_id"],
+        filters=[("arxiv_id", "in", list(partitions))],
+    ).to_pylist():
+        ref = row["ref_arxiv_id"]
+        if ref is not None and ref.strip():
+            pools[row["arxiv_id"]].add(ref)
     for key, row in predictions.items():
         if row["partition"] != partitions[key[0]]:
             raise ValueError(f"predictions: {key!r} has wrong partition {row['partition']!r}")
@@ -110,24 +131,27 @@ def _validate_table(table, partitions, entries, references, labels=None):
             raise ValueError(f"predictions: {key!r} contains duplicate candidates")
         for column in (GROUNDTRUTH, *CANDIDATE_COLUMNS):
             candidate = row[column]
-            if candidate is not None and (key[0], candidate) not in reference_keys:
+            if candidate is not None and candidate not in pools[key[0]]:
                 raise ValueError(
                     f"predictions: {key!r} {column}={candidate!r} is outside its reference pool"
                 )
+        expected_count = min(len(CANDIDATE_COLUMNS), len(pools[key[0]]))
+        if len(candidates) != expected_count:
+            raise ValueError(f"predictions: {key!r} expected {expected_count} candidates, got {len(candidates)}")
+        if [row[column] for column in CANDIDATE_COLUMNS[:expected_count]] != candidates:
+            raise ValueError(f"predictions: {key!r} has null padding before a ranked candidate")
     return table.num_rows
 
 
 def validate_predictions(predictions, splits, bibtex, references, labels=None):
-    partitions, entries = read_scope(splits, bibtex)
-    return _validate_table(
-        pq.read_table(predictions), partitions, entries, references,
-        read_labels(labels, partitions) if labels is not None else None,
-    )
+    partitions, labelled = read_matching_scope(splits, labels)
+    entries = _read_expected_entries(partitions, bibtex)
+    return _validate_table(pq.read_table(predictions), partitions, entries, references, labelled)
 
 
 def build_predictions(output, splits, bibtex, references, labels, rankings, *, model_output=False):
-    partitions, entries = read_scope(splits, bibtex)
-    labelled = read_labels(labels, partitions)
+    partitions, labelled = read_matching_scope(splits, labels)
+    entries = _read_expected_entries(partitions, bibtex)
     if model_output:
         raw = pq.read_table(rankings)
         _require_keys(set(raw.column_names), set(PREDICTIONS_SCHEMA.names), "model output columns")
@@ -164,7 +188,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--predictions", type=Path, help="Validate an existing table")
     mode.add_argument("--output", type=Path, help="Build and validate the table at this path")
-    parser.add_argument("--splits", type=Path, required=True)
+    parser.add_argument("--splits", type=Path, help="Frozen E1 split, otherwise derive it from --labels")
     parser.add_argument("--bibtex", type=Path, required=True)
     parser.add_argument("--references", type=Path, required=True)
     parser.add_argument("--labels", type=Path)

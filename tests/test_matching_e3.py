@@ -1,10 +1,12 @@
+import json
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import yaml
 
 from crawler.export import PAPER_SCHEMA, REFERENCE_SCHEMA
-from matching.metrics import evaluate_predictions, reciprocal_rank_at_5
+from matching.metrics import evaluate_predictions, evaluation_report, reciprocal_rank_at_5
 from matching.upload_hf import DEFAULT_CARD, SCHEMAS, stage_dataset, upload_dataset
 from matching.validate_predictions import (
     CANDIDATE_COLUMNS,
@@ -46,7 +48,7 @@ def inputs(tmp_path):
             [targets[0], None, None, None, None],
             [targets[1], None, None, None, None],
             [targets[3], targets[2], None, None, None],
-            [None] * 5,
+            [targets[3], targets[2], None, None, None],
         ])
     ]
     write_rows(m1 / "papers.parquet", papers + [{"arxiv_id": "2410.99999"}], PAPER_SCHEMA)
@@ -90,8 +92,8 @@ def test_build_evaluate_and_stage(inputs, tmp_path):
     assert build(inputs) == 4
     assert pq.read_schema(inputs["output"]).equals(PREDICTIONS_SCHEMA)
     assert evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"]) == {
-        "valid": {"n_queries": 1, "mrr_at_5": 1.0},
-        "test": {"n_queries": 2, "mrr_at_5": 0.25},
+        "valid": {"n_queries": 1, "n_no_match": 0, "mrr_at_5": 1.0},
+        "test": {"n_queries": 2, "n_no_match": 1, "mrr_at_5": 0.25},
     }
     destination = tmp_path / "dataset"
     stage_dataset(destination, *(inputs[key] for key in (
@@ -111,6 +113,12 @@ def test_build_evaluate_and_stage(inputs, tmp_path):
     papers = pq.read_table(destination / "data" / "papers")
     assert papers.num_rows == 4
     assert "venue_source" not in papers.column_names
+    manifest = json.loads((destination / "package_manifest.json").read_text())
+    assert manifest["evaluation"] == evaluation_report(inputs["output"], inputs["labels"], inputs["splits"])
+    assert manifest["evaluation"]["inputs"]["labels_sha256"] in card
+    reproduced = evaluation_report(destination / "data" / "predictions", inputs["labels"], inputs["splits"])
+    assert reproduced["test"] == manifest["evaluation"]["test"]
+    assert len(reproduced["inputs"]["prediction_shards_sha256"]) == 2
 
 
 @pytest.mark.parametrize(("change", "error"), [
@@ -143,7 +151,7 @@ def test_model_output_excludes_unlabelled_entries_from_mrr(inputs, tmp_path):
     )), raw, model_output=True) == 4
     assert pq.read_schema(inputs["output"]).equals(PREDICTIONS_SCHEMA)
     assert evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])["test"] == {
-        "n_queries": 1, "mrr_at_5": 0.5,
+        "n_queries": 1, "n_no_match": 0, "mrr_at_5": 0.5,
     }
 
 
@@ -154,6 +162,71 @@ def test_evaluation_rejects_wrong_split(inputs):
     write_rows(inputs["output"], rows, PREDICTIONS_SCHEMA)
     with pytest.raises(ValueError, match="wrong partition"):
         evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])
+
+
+def test_four_column_handoff_without_separate_split(inputs, tmp_path):
+    partitions = {row["arxiv_id"]: row["partition"] for row in pq.read_table(inputs["splits"]).to_pylist()}
+    labels = pq.read_table(inputs["labels"]).to_pylist()
+    for row in labels:
+        row["partition"] = partitions[row["arxiv_id"]]
+    write_rows(inputs["labels"], labels)
+    inputs["splits"] = None
+    assert build(inputs) == 4
+    assert evaluate_predictions(inputs["output"], inputs["labels"])["test"]["n_queries"] == 2
+    stage_dataset(tmp_path / "dataset", inputs["m1"], inputs["m2"], inputs["output"],
+                  None, inputs["labels"], DEFAULT_CARD)
+    labels[-1]["partition"] = "train"
+    write_rows(inputs["labels"], labels)
+    with pytest.raises(ValueError, match="conflicting partitions"):
+        build(inputs)
+
+
+@pytest.mark.parametrize("pool_size", [0, 1, 3, 5, 7])
+def test_full_top_five_matches_pool_size(inputs, pool_size):
+    rows = pq.read_table(inputs["references"]).to_pylist()
+    paper = rows[0]["arxiv_id"]
+    refs = [f"1706.{number:05d}" for number in range(100, 100 + pool_size)]
+    write_rows(inputs["references"], rows[1:] + [
+        {**rows[0], "ref_arxiv_id": ref} for ref in refs
+    ], REFERENCE_SCHEMA)
+    labels = pq.read_table(inputs["labels"]).to_pylist()
+    labels[0]["groundtruth_arxiv_id"] = None
+    write_rows(inputs["labels"], labels)
+    rankings = pq.read_table(inputs["rankings"]).to_pylist()
+    prefix = refs[:5]
+    rankings[0].update(dict(zip(CANDIDATE_COLUMNS, prefix + [None] * (5 - len(prefix)))))
+    write_rows(inputs["rankings"], rankings)
+    assert build(inputs) == 4
+    if prefix:
+        rankings[0][CANDIDATE_COLUMNS[len(prefix) - 1]] = None
+        write_rows(inputs["rankings"], rankings)
+        with pytest.raises(ValueError, match="expected .* candidates"):
+            build(inputs)
+
+
+@pytest.mark.parametrize(("change", "error"), [
+    ({"cand_1": None, "cand_3": "1706.00004"}, "null padding"),
+    ({"cand_2": "1706.00004"}, "duplicate candidates"),
+])
+def test_rejects_invalid_candidate_positions(inputs, change, error):
+    rows = pq.read_table(inputs["rankings"]).to_pylist()
+    rows[2].update(change)
+    write_rows(inputs["rankings"], rows)
+    with pytest.raises(ValueError, match=error):
+        build(inputs)
+
+
+def test_stage_rejects_report_from_different_inputs(inputs, tmp_path):
+    build(inputs)
+    report = evaluation_report(inputs["output"], inputs["labels"], inputs["splits"])
+    report["inputs"]["labels_sha256"] = "stale"
+    report_path = tmp_path / "mrr_report.json"
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+    destination = tmp_path / "dataset"
+    with pytest.raises(ValueError, match="MRR report does not match"):
+        stage_dataset(destination, inputs["m1"], inputs["m2"], inputs["output"],
+                      inputs["splits"], inputs["labels"], DEFAULT_CARD, mrr_report=report_path)
+    assert not destination.exists()
 
 
 @pytest.mark.parametrize("table, error", [
@@ -239,8 +312,8 @@ def test_real_model_output_round_trip(inputs, tmp_path):
     test_match = next(row for row in rows if row["partition"] == "test" and row["citation_key"] == "shared")
     rank = [test_match[col] for col in CANDIDATE_COLUMNS].index(test_match["groundtruth_arxiv_id"]) + 1
     assert report == {
-        "valid": {"n_queries": 1, "mrr_at_5": 1.0},
-        "test": {"n_queries": 2, "mrr_at_5": 1 / (2 * rank)},
+        "valid": {"n_queries": 1, "n_no_match": 0, "mrr_at_5": 1.0},
+        "test": {"n_queries": 2, "n_no_match": 1, "mrr_at_5": 1 / (2 * rank)},
     }
 
     destination = tmp_path / "dataset"
