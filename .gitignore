@@ -7,13 +7,9 @@ __pycache__/
 *.log
 # Keep working notes local; force-add a Markdown file only when explicitly requested.
 docs/*
+!docs/matching-e3.md
 
 scratch
 
-# Track only the E1 deliverable; other runtime data remains local.
-!runtime/
-runtime/*
-!runtime/matching/
-runtime/matching/*
-!runtime/matching/groundtruth.parquet
-!runtime/matching/e1_handoff/
+# Real E1 releases stay outside source control, including internal groundtruth,
+# manual labels, plans, evidence archives, QC packets and generated reports.

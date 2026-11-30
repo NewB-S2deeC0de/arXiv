@@ -63,6 +63,34 @@ def test_freeze_excludes_manual_blank_and_ambiguous_keeps_all_selected_entries(t
         verify_freeze(output)
 
 
+@pytest.mark.parametrize('mutation', ['empty', 'labels', 'evidence', 'queue', 'missing', 'corrupt'])
+def test_freeze_rejects_incomplete_checksum_coverage_and_missing_or_corrupt_payload(tmp_path, mutation):
+    corpus, run = setup_sources(tmp_path)
+    path = run / 'summary.json'
+    report = json.loads(path.read_text())
+    if mutation == 'empty':
+        report['output_checksums'] = {}
+    elif mutation in ('labels', 'evidence', 'queue'):
+        name = {'labels': 'auto_labels.parquet', 'evidence': 'pair_evidence.parquet',
+                'queue': 'review_queue.parquet'}[mutation]
+        report['output_checksums'].pop(name)
+        if mutation == 'labels':
+            target = run / 'auto_labels.parquet'
+            table = pq.read_table(target)
+            rows = table.to_pylist()
+            rows[0].update(groundtruth_arxiv_id=None, label_status='no_match')
+            pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), target)
+    elif mutation == 'missing':
+        (run / 'pair_evidence.parquet').unlink()
+    else:
+        (run / 'auto_labels.parquet').write_bytes(b'bad')
+    path.write_text(json.dumps(report))
+    out = tmp_path / 'frozen'
+    with pytest.raises(ValueError, match='checksums|checksum mismatch'):
+        freeze_auto(corpus, run, out)
+    assert not (out / '_SUCCESS').exists()
+
+
 def test_changed_selection_does_not_publish_or_silently_adjust_quota(tmp_path):
     corpus, run = setup_sources(tmp_path)
     output = tmp_path / 'freeze'

@@ -9,6 +9,8 @@ import hashlib
 import json
 import shutil
 import tarfile
+import tempfile
+import zipfile
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -493,7 +495,8 @@ def export_group_groundtruth(freeze, output, *, evidence_review=None, exact_reco
         raise ValueError('Manual publication set differs from frozen assignment')
     # A saved invocation may still contain evidence paths from a previous run.
     # With no holds, they are irrelevant: do not even open those files.
-    cases = list(evidence_cases or []) if holds else []
+    cases = (_json(Path(evidence_cases)) if isinstance(evidence_cases, (str, Path))
+             else list(evidence_cases or [])) if holds else []
     if holds and evidence_review is not None:
         if cases or not all((exact_recovery, evidence_source_root)):
             raise ValueError('Use either complete legacy evidence paths or evidence_cases')
@@ -621,7 +624,7 @@ def _group_cli():
         report = export_group_groundtruth(args.freeze, args.out, evidence_review=args.evidence_review,
             exact_recovery=args.exact_recovery, evidence_source_root=args.evidence_source_root,
             accept_retained_no_match=args.accept_retained_no_match, acceptance=args.acceptance,
-            evidence_cases=_json(args.evidence_cases) if args.evidence_cases else None,
+            evidence_cases=args.evidence_cases,
             members=args.members, seed=args.seed)
     print(json.dumps({k: v for k, v in report.items() if k != 'artifact_checksums'}, ensure_ascii=False, indent=2))
 
@@ -997,14 +1000,79 @@ def _handoff_cli():
         references=args.references, papers=args.papers), ensure_ascii=False, indent=2))
 
 
+def fetch_handoff(locator, output, *, archive=None, url=None):
+    """Load an external pinned ZIP into a new local directory, then verify it."""
+    from pathlib import PurePosixPath
+    from urllib.parse import urlparse
+    from urllib.request import urlopen
+    locator = _json(Path(locator))
+    output = Path(output)
+    if output.exists():
+        raise FileExistsError(output)
+    if archive is not None and url is not None:
+        raise ValueError('Use either --archive or --url')
+    url = url if url is not None else locator.get('download_url')
+    if archive is None and (not url or urlparse(url).scheme != 'https'):
+        raise ValueError('Release is not published yet; supply --archive or an approved immutable HTTPS --url')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.e1-fetch-', dir=output.parent) as work:
+        work = Path(work)
+        if archive is None:
+            archive = work / 'handoff.zip'
+            with urlopen(url, timeout=60) as response, archive.open('xb') as handle:
+                if urlparse(response.geturl()).scheme != 'https':
+                    raise ValueError('Release download redirected outside HTTPS')
+                shutil.copyfileobj(response, handle)
+        archive = Path(archive)
+        if _digest(archive) != locator['archive_sha256']:
+            raise ValueError('Release archive checksum mismatch')
+        staging = work / 'payload'
+        staging.mkdir()
+        seen = set()
+        with zipfile.ZipFile(archive) as package:
+            for item in package.infolist():
+                name = item.filename
+                relative = PurePosixPath(name)
+                if (not name or '\\' in name or ':' in name or relative.is_absolute()
+                        or '..' in relative.parts or name in seen
+                        or (item.external_attr >> 16) & 0o170000 == 0o120000):
+                    raise ValueError('Unsafe or duplicate release archive path')
+                seen.add(name)
+                target = staging.joinpath(*relative.parts)
+                if not target.resolve().is_relative_to(staging.resolve()):
+                    raise ValueError('Release path escapes output directory')
+                if item.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with package.open(item) as reader, target.open('xb') as writer:
+                        shutil.copyfileobj(reader, writer)
+        if _digest(staging / 'e1_handoff/manifest.json') != locator['handoff_manifest_sha256']:
+            raise ValueError('Release manifest differs from locator')
+        report = verify_handoff(staging, mode='strict')
+        staging.rename(output)
+    return dict(report, release_id=locator['release_id'], archive_sha256=locator['archive_sha256'])
+
+
+def _fetch_cli():
+    parser = argparse.ArgumentParser(description='Fetch and verify an external E1 handoff; no data is tracked in Git')
+    parser.add_argument('--locator', type=Path, required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--archive', type=Path)
+    parser.add_argument('--url')
+    args = parser.parse_args()
+    print(json.dumps(fetch_handoff(args.locator, args.out, archive=args.archive, url=args.url),
+                     ensure_ascii=False, indent=2))
+
+
 def main():
     import sys
-    commands = {'group': _group_cli, 'verify-handoff': _handoff_cli}
+    commands = {'group': _group_cli, 'verify-handoff': _handoff_cli, 'fetch-handoff': _fetch_cli}
     if len(sys.argv) > 1 and sys.argv[1] in commands:
         command = sys.argv.pop(1)
         return commands[command]()
     if len(sys.argv) > 1 and sys.argv[1] in ('-h', '--help'):
-        print('Additional commands: group, verify-handoff')
+        print('Additional commands: group, verify-handoff, fetch-handoff')
     return _groundtruth_cli()
 
 

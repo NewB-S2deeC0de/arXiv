@@ -215,3 +215,26 @@ def test_four_member_export_with_no_evidence_holds_needs_no_evidence_paths(tmp_p
         exact_recovery=tmp_path / 'also-missing', evidence_source_root=tmp_path / 'old-source',
         evidence_cases=[{'stale': 'not a case for this corpus'}])
     assert report['groundtruth_rows'] == 408 and not (second / 'verification').exists()
+    # Exercise the actual CLI: JSON must not be eagerly opened by argparse glue.
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+    env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / 'src'),
+               PYTHONUTF8='1', PYTHONDONTWRITEBYTECODE='1')
+    command = [sys.executable, '-m', 'matching.groundtruth', 'group', '--freeze', str(freeze),
+               '--out', str(tmp_path / 'cli-export'), '--evidence-cases', str(tmp_path / 'missing-cases.json')]
+    result = subprocess.run(command, env=env, capture_output=True, text=True, encoding='utf-8', timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / 'cli-export/_SUCCESS').exists()
+    # With a real hold, the same missing path must fail, never fabricate acceptance.
+    _write_json(corpus / 'manual_evidence_checks.json', [dict(member='first', arxiv_id='first-p0', citation_key='k00')])
+    import json
+    manifest = json.loads((freeze / 'freeze_manifest.json').read_text())
+    manifest['artifact_checksums']['inputs/manual_evidence_checks.json'] = _digest(corpus / 'manual_evidence_checks.json')
+    _write_json(freeze / 'freeze_manifest.json', manifest)
+    (freeze / '_SUCCESS').write_text(_digest(freeze / 'freeze_manifest.json'))
+    command[command.index('--out') + 1] = str(tmp_path / 'cli-blocked')
+    result = subprocess.run(command, env=env, capture_output=True, text=True, encoding='utf-8', timeout=30)
+    assert result.returncode != 0 and 'missing-cases.json' in result.stderr
+    assert not (tmp_path / 'cli-blocked/_SUCCESS').exists()

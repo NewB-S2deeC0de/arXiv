@@ -1,8 +1,0 @@
-{
-  "seed": 42,
-  "entries": 120,
-  "sampling": "20 entries for each matched/no_match x train/valid/test stratum, SHA256(seed|pub|key) order",
-  "human_reviews_completed": 0,
-  "status": "pending_human_review",
-  "warning": "This is a review queue, not additional groundtruth or a claimed completed human audit."
-}

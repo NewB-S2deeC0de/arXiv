@@ -264,3 +264,34 @@ def test_strict_release_requires_checksums_for_original_manual_files(tmp_path):
     manifest['artifact_checksums'].pop('e1_handoff/manual/owner.parquet');path.write_text(json.dumps(manifest))
     (path.parent/'_SUCCESS').write_text(hashlib.sha256(path.read_bytes()).hexdigest())
     with pytest.raises(ValueError,match='checksum coverage'):verify_handoff(root)
+
+
+@pytest.mark.parametrize('mutation', ['clean', 'archive', 'manifest', 'traversal'])
+def test_external_release_archive_is_pinned_and_verified_before_publication(tmp_path, mutation):
+    import zipfile
+    from matching.groundtruth import fetch_handoff
+    root, _ = strict_delivery(tmp_path)
+    archive = tmp_path / 'handoff.zip'
+    with zipfile.ZipFile(archive, 'w') as package:
+        for path in root.rglob('*'):
+            if path.is_file():
+                package.write(path, path.relative_to(root).as_posix())
+        if mutation == 'traversal':
+            package.writestr('../escape.txt', 'unsafe')
+    locator = tmp_path / 'locator.json'
+    metadata = dict(release_id='synthetic', archive_sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
+        handoff_manifest_sha256=hashlib.sha256((root / 'e1_handoff/manifest.json').read_bytes()).hexdigest())
+    if mutation == 'archive':
+        metadata['archive_sha256'] = '0' * 64
+    if mutation == 'manifest':
+        metadata['handoff_manifest_sha256'] = '0' * 64
+    locator.write_text(json.dumps(metadata))
+    output = tmp_path / 'downloaded'
+    if mutation == 'clean':
+        report = fetch_handoff(locator, output, archive=archive)
+        assert report['status'] == 'passed'
+        assert (output / 'groundtruth.parquet').read_bytes() == (root / 'groundtruth.parquet').read_bytes()
+    else:
+        with pytest.raises(ValueError, match='checksum mismatch|differs from locator|Unsafe'):
+            fetch_handoff(locator, output, archive=archive)
+        assert not output.exists() and not (tmp_path / 'escape.txt').exists()

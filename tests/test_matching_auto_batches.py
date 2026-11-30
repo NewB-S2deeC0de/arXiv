@@ -23,8 +23,24 @@ def test_second_process_cannot_touch_output_while_writer_lock_held(tmp_path):
         assert not out.exists()
 
 
+def test_worker_snapshot_drift_is_persisted_before_initializer_failure(tmp_path):
+    import hashlib
+    from matching.auto_matcher import _initialize, InputDriftError
+    folder = tmp_path / 'run/_inputs'
+    folder.mkdir(parents=True)
+    b, r = inputs(folder)
+    checksums = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (b, r)}
+    original = r.read_bytes()
+    pq.write_table(pq.read_table(r).slice(0, 1), r)
+    with pytest.raises(InputDriftError):
+        _initialize(str(b), str(r), None, checksums)
+    r.write_bytes(original)
+    assert (folder.parent / 'invalidated.json').is_file()
+
+
 def test_mid_run_input_change_never_publishes_success(tmp_path):
     b, r = inputs(tmp_path)
+    original = r.read_bytes()
     out = tmp_path / 'run'
     def mutate(message):
         if message == 'All batches completed; merging outputs.':
@@ -33,6 +49,82 @@ def test_mid_run_input_change_never_publishes_success(tmp_path):
         run_batched_auto(b, r, out, batch_publications=1, log=mutate)
     assert not (out / '_SUCCESS').exists()
     assert not out.with_name(out.name + '.writer.lock').exists()
+    assert (out / 'invalidated.json').is_file()
+    r.write_bytes(original)
+    with pytest.raises(ValueError, match='invalidated'):
+        run_batched_auto(b, r, out, batch_publications=1, resume=True, log=lambda _: None)
+
+
+@pytest.mark.parametrize('mutation', ['empty', 'labels', 'evidence', 'summary', 'queue',
+                                     'checksum', 'publications', 'run_fingerprint'])
+def test_resume_rejects_published_batch_with_incomplete_or_changed_receipt(tmp_path, mutation):
+    b, r = inputs(tmp_path)
+    out = tmp_path / 'run'
+    run_batched_auto(b, r, out, batch_publications=3, log=lambda _: None)
+    (out / '_SUCCESS').unlink()
+    batch = out / '_batches/00000'
+    path = batch / 'batch_receipt.json'
+    receipt = json.loads(path.read_text())
+    if mutation == 'empty':
+        receipt['checksums'] = {}
+    elif mutation in ('labels', 'evidence', 'summary'):
+        name = {'labels': 'auto_labels.parquet', 'evidence': 'pair_evidence.parquet', 'summary': 'summary.json'}[mutation]
+        receipt['checksums'].pop(name)
+    elif mutation == 'queue':
+        (batch / 'review_queue.parquet').unlink()
+    elif mutation == 'checksum':
+        receipt['checksums']['auto_labels.parquet'] = '0' * 64
+    elif mutation == 'publications':
+        receipt['publications'] = ['wrong']
+    else:
+        receipt['run_fingerprint'] = 'wrong'
+    path.write_text(json.dumps(receipt))
+    with pytest.raises(ValueError, match='Corrupt finished batch'):
+        run_batched_auto(b, r, out, batch_publications=3, resume=True, log=lambda _: None)
+    assert not (out / '_SUCCESS').exists()
+
+
+@pytest.mark.parametrize('restore_before_finish', [True, False])
+def test_workers_read_pinned_A_snapshot_even_when_source_changes_B_then_back_A(tmp_path, monkeypatch, restore_before_finish):
+    import matching.auto_matcher as matcher
+    b, r = inputs(tmp_path)
+    original = r.read_bytes()
+    output = tmp_path / 'run'
+    executor_type = matcher.ProcessPoolExecutor
+    class ChangeSourceBeforeWorkerRead:
+        def __init__(self, **kwargs):
+            # Config and copy A already exist. B would cause a different match.
+            changed = pq.read_table(r).to_pylist()
+            changed[0]['ref_title'] = 'Entirely different subject'
+            pq.write_table(pa.Table.from_pylist(changed), r)
+            self.executor = executor_type(**kwargs)
+        def __enter__(self):
+            return self.executor.__enter__()
+        def __exit__(self, *args):
+            try:
+                return self.executor.__exit__(*args)
+            finally:
+                if restore_before_finish:
+                    r.write_bytes(original)
+    monkeypatch.setattr(matcher, 'ProcessPoolExecutor', ChangeSourceBeforeWorkerRead)
+    if not restore_before_finish:
+        with pytest.raises(ValueError, match='Input checksum changed during auto run'):
+            run_batched_auto(b, r, output, batch_publications=3, log=lambda _: None)
+        assert (output / 'invalidated.json').is_file() and not (output / '_SUCCESS').exists()
+        r.write_bytes(original)
+        with pytest.raises(ValueError, match='invalidated'):
+            run_batched_auto(b, r, output, batch_publications=3, resume=True, log=lambda _: None)
+        return
+    report = run_batched_auto(b, r, output, batch_publications=3, log=lambda _: None)
+    direct = tmp_path / 'direct'
+    expected = write_auto_labels(build_candidate_pool(b, r), direct)
+    assert report['counts'] == expected['counts']
+    assert pq.read_table(output / 'auto_labels.parquet').equals(pq.read_table(direct / 'auto_labels.parquet'))
+    config = json.loads((output / 'run_config.json').read_text())
+    assert (output / '_inputs/1.parquet').read_bytes() == original
+    receipt = json.loads((output / '_batches/00000/batch_receipt.json').read_text())
+    assert receipt['run_fingerprint']
+    assert config['schema_version'] == 2
 
 
 def test_interrupted_merge_resumes_completed_batches_and_preserves_foreign_temp(tmp_path):

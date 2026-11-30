@@ -356,6 +356,7 @@ def _filter_file(source, target, selected):
 
 
 def freeze_auto(corpus, auto_run, output, *, expected_publications=None):
+    from .auto_matcher import verify_auto_output
     corpus, auto_run, output = map(Path, (corpus, auto_run, output))
     for source in (corpus, auto_run):
         if not (source / '_SUCCESS').is_file():
@@ -365,10 +366,9 @@ def freeze_auto(corpus, auto_run, output, *, expected_publications=None):
     if output.exists():
         raise FileExistsError(output)
     cm = _json(corpus / 'corpus_manifest.json')
-    summary = _json(auto_run / 'summary.json')
+    summary = verify_auto_output(auto_run)
     config = _json(auto_run / 'run_config.json')
     _checked_files(corpus, cm['artifact_checksums'])
-    _checked_files(auto_run, summary['output_checksums'])
     if summary['candidate_pool_sha256'] != cm['candidate_pool_sha256']:
         raise ValueError('Auto run belongs to another corpus')
     for name in ('m2/bibtex.parquet', 'm1/references.parquet'):
@@ -477,7 +477,8 @@ def freeze_auto(corpus, auto_run, output, *, expected_publications=None):
     for name in ('auto_matcher.py', 'candidate_pool.py', 'labeling.py', 'groundtruth.py', 'group_tools.py'):
         shutil.copyfile(Path(__file__).with_name(name), code / name)
     _checked_files(corpus, cm['artifact_checksums'])
-    _checked_files(auto_run, summary['output_checksums'])
+    if verify_auto_output(auto_run) != summary:
+        raise ValueError('Auto receipt changed during freeze')
     manifest = dict(schema_version=1, created_at=datetime.now(timezone.utc).isoformat(),
         candidate_pool_sha256=cm['candidate_pool_sha256'], policy=summary['policy'],
         source_corpus=str(corpus.resolve()), source_auto_run=str(auto_run.resolve()),

@@ -477,9 +477,21 @@ nhãn manual gốc được giữ nguyên. Nhóm áp dụng quota cho 4 thành v
 | test | 4 | 4 | 276 |
 
 Chia theo publication bằng seed 42; một publication chỉ thuộc một tập.
-Issue cũ ghi ví dụ nhóm 3 người, cần đối chiếu quota 4 người khi nghiệm thu.
+[Đề M3, Data Modeling](https://hcmus-cs-ta.github.io/lab-book/intro-ds/statement/matching/)
+ghi rõ số publication valid/test tính theo từng thành viên. Nhóm 4 người dùng
+4 manual + 4 auto cho mỗi tập; Hiếu đã xác nhận TA chấp nhận phương án này.
+Giữ nguyên release, không đổi partition hay huấn luyện lại chỉ vì review đọc
+thiếu đoạn quy định per-member.
 
 ### File bàn giao
+
+Dữ liệu thực **không nằm trong repository source**. Cây sau là thư mục local
+sau khi tải/mount release. Locator được track tại
+`config/matching-e1-release.json`, pin ZIP và manifest bằng SHA256. Release
+`e1-d7bb40a` giữ nguyên 42 file đã bàn giao, gồm nhãn, plans, split và evidence.
+URL tải hiện chưa được nhóm công bố; `download_url: null` không phải link đã
+upload. Người nhận cần lấy đúng `handoff.zip` từ kho dữ liệu nhóm được chấp
+thuận. Không force-add Parquet, nhãn, archives hay reports vào Git.
 
 ```text
 runtime/matching/
@@ -504,12 +516,12 @@ trong tập reference ứng viên của publication. `label_audit.parquet` lưu 
 nhãn và reviewer; source path trong audit là dấu vết lần chạy gốc, không phải
 đường dẫn cấu hình bắt buộc của máy nhận. Manifest lưu checksum để kiểm tra
 khi bàn giao. Các bảng M1/M2 đầy đủ lấy từ [Drive dữ liệu nhóm](https://drive.google.com/drive/folders/1n-LCjKMnr0616VMHGKhaLy9IW2yHFqOB),
-không được sao chép vào Git cùng bộ nhãn này.
+không được sao chép vào Git. Groundtruth là artifact nội bộ hỗ trợ E1/E2/E3,
+không phải bảng thứ bảy trong dataset HF chính thức gồm sáu bảng.
 
-Chỉ các file bàn giao trên được mở ngoại lệ trong `.gitignore`; output model,
-candidate pairs, cache và các lần chạy thử vẫn bị bỏ qua.
-`.gitattributes` giữ nguyên byte của bộ dữ liệu bàn giao, tránh đổi LF/CRLF
-làm sai checksum khi clone trên Windows hoặc Linux.
+Toàn bộ `runtime/` bị bỏ qua bởi `.gitignore`. Dữ liệu từng xuất hiện trong
+lịch sử PR; việc bỏ tracking chỉ làm sạch tree hiện tại, không xóa lịch sử.
+Không tự force push hoặc rewrite history; nhóm/TA chốt cách merge/lịch sử PR.
 
 ### Cài đặt và kiểm tra
 
@@ -517,6 +529,7 @@ Từ thư mục gốc repo:
 
 ```bash
 python -m pip install -r notebooks/requirements-labeling.txt
+PYTHONPATH=src python -m matching.groundtruth fetch-handoff --locator config/matching-e1-release.json --archive /path/to/handoff.zip --out runtime/matching
 PYTHONPATH=src python -m matching.groundtruth verify-handoff --verify runtime/matching
 python -m pytest -q tests/test_matching_*.py
 ```
@@ -529,6 +542,15 @@ Mặc định là `--mode strict`; `--mode integrity` chỉ kiểm tính nguyên
 nhất quán nội bộ, không được dùng để tuyên bố đã nghiệm thu quota E1.
 E2 dùng trực tiếp `runtime/matching/groundtruth.parquet` như
 lệnh `matching.model` ở phần trên; vẫn cần cung cấp các bảng M1/M2 tương ứng.
+
+`fetch-handoff` chỉ ghi vào thư mục mới, kiểm ZIP SHA256, đường dẫn an toàn,
+manifest SHA256 và strict handoff trước khi công bố thư mục đích. Với URL
+release HTTPS đã được nhóm duyệt, dùng `--url` thay cho `--archive`. Checksum
+là kiểm tra nội dung đã pin, không phải chữ ký xác thực chống sửa có chủ ý.
+CI mặc định chạy tests synthetic trên Windows/Linux. Job real-release chỉ
+chạy khi workflow_dispatch cung cấp `release_url`, tải đúng ZIP đã pin rồi
+kiểm handoff; không tự coi đó là deep verification của corpus M1/M2 chưa tải.
+Hướng dẫn tích hợp E3 nằm trong `docs/matching-e3.md`.
 
 Kiểm tra sâu trên corpus thực đã pin bằng checksum:
 
@@ -609,7 +631,16 @@ hoàn thành. `auto_matcher.py` chứa cả quy tắc matching và điều phố
 Input phải được giữ bất biến trong toàn bộ phiên chạy. Writer giữ khóa
 `<output>.writer.lock` từ trước khi đọc cấu hình tới lúc công bố `_SUCCESS`;
 tiến trình thứ hai bị chặn. Thư mục tạm có mã session riêng và không xóa dữ
-liệu tạm của phiên khác. Trước `_SUCCESS`, writer băm lại toàn bộ input.
+liệu tạm của phiên khác. Run schema 2 copy input sang `_inputs/` riêng, kiểm
+SHA256 copy và đặt read-only; snapshot không được overwrite. Worker chỉ đọc
+snapshot và băm chính buffer truyền vào Parquet reader. Receipt batch ràng
+buộc với hash config gồm input, policy, implementation và batch selection.
+Như vậy worker không thể đọc B từ đường dẫn nguồn rồi ghi nhãn dưới hash A,
+kể cả source bị đổi A → B → A trong phiên. Trước `_SUCCESS`, writer kiểm lại
+cả source và snapshot. Nếu phát hiện drift, ghi `invalidated.json` trước khi
+nhả khóa; run đó không được resume dù source đã phục hồi. Giữ batch/log để
+điều tra và dùng output mới, không tự xóa batch lỗi. Run schema 1 không tự
+migrate sang schema 2; không dùng code mới để resume batch cũ không pin snapshot.
 Nếu tiến trình bị kill để lại khóa, không xóa khóa khi còn parent/worker đang
 chạy. Công cụ cố ý không tự thu hồi khóa stale. Người vận hành phải dừng/xác
 minh toàn bộ parent và worker trên máy được ghi trong khóa, giữ bản sao khóa

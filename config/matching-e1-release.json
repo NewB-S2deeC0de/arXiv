@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "release_id": "e1-d7bb40a",
+  "source_commit": "d7bb40ad9e3b1841e11846941c5c1bf3ff7118a9",
+  "download_url": null,
+  "publication_status": "local_backup_verified_pending_group_upload",
+  "archive_filename": "handoff.zip",
+  "archive_sha256": "b57c4f3fc770283eb2a9b5682826360af9fad08e3cc544614f1d85f017b5f3e5",
+  "archive_bytes": 59778652,
+  "handoff_manifest_sha256": "64b51c937358df9b43909745bd9053cb321b66dd16ddcfd8c51e3ff2a0684ad8",
+  "inventory_sha256": "f4b1e8fb32aa9e85a85fbf1f77393b513819463c29c73c694307522b704a7f4a",
+  "payload_files": 42,
+  "payload_layout": "groundtruth.parquet + e1_handoff/ at archive root",
+  "usage": "Provide --archive /path/to/handoff.zip or an approved immutable HTTPS --url; extract to ignored runtime/matching.",
+  "official_submission_tables": [
+    "papers",
+    "references",
+    "elements",
+    "hierarchy",
+    "bibtex",
+    "predictions"
+  ],
+  "groundtruth_is_separate_internal_artifact": true,
+  "split": {
+    "members": 4,
+    "seed": 42,
+    "valid_per_pool": 4,
+    "test_per_pool": 4,
+    "basis": "Official Data Modeling states holdout counts are per member; user confirms TA accepted 4+4."
+  }
+}

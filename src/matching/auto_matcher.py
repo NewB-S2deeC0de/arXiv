@@ -336,6 +336,8 @@ def _sha(path):
 def verify_auto_output(directory):
     """Verify the published payload before consuming any labels (including old runs)."""
     directory = Path(directory)
+    if (directory / 'invalidated.json').exists():
+        raise ValueError('Auto run invalidated by input drift')
     if not (directory / '_SUCCESS').is_file():
         raise ValueError(f'Auto output chưa hoàn tất: {directory}')
     report = json.loads((directory / 'summary.json').read_text(encoding='utf-8'))
@@ -378,16 +380,49 @@ def _json_write(path, data):
     os.replace(temp, path)
 
 
-def _initialize(bibtex, references, papers):
+class InputDriftError(ValueError):
+    """A pinned input changed; this output must never resume."""
+
+
+def _verified_table(path, expected):
+    # Hash exactly the buffer passed to the Parquet reader, not a second read
+    # of a mutable path. Even an A->B->A replacement cannot label B under A.
+    data = Path(path).read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise InputDriftError(f'Input snapshot checksum mismatch: {path}')
+    return pq.ParquetFile(pa.BufferReader(data)).read()
+
+
+def _input_state_matches(output, config):
+    hashes = dict(config['input_checksums'])
+    hashes.update({str(Path(output) / name): value
+                   for name, value in config.get('input_snapshots', {}).items()})
+    return all(Path(path).is_file() and _sha(path) == digest for path, digest in hashes.items())
+
+
+def _initialize(bibtex, references, papers, checksums):
     global _INPUTS
     pa.set_cpu_count(1)
     pa.set_io_thread_count(1)
-    _INPUTS = (pq.ParquetFile(bibtex).read(), pq.ParquetFile(references).read(),
-               pq.ParquetFile(papers).read() if papers else None)
+    try:
+        _INPUTS = (_verified_table(bibtex, checksums[bibtex]),
+                   _verified_table(references, checksums[references]),
+                   _verified_table(papers, checksums[papers]) if papers else None)
+    except InputDriftError as exc:
+        # Initializer errors arrive at the parent as BrokenProcessPool. Preserve
+        # drift evidence before losing the original exception type, even if the
+        # operator restores the snapshot before the parent checks it again.
+        marker = Path(bibtex).parent.parent / 'invalidated.json'
+        try:
+            with marker.open('x', encoding='utf-8') as handle:
+                json.dump(dict(reason='worker_input_snapshot_drift', pid=os.getpid(), detail=str(exc)), handle)
+        except FileExistsError:
+            pass
+        raise
 
 
 def _batch(job):
-    target, publications, session = job
+    target, publications, session, run_fingerprint = job
     target = Path(target)
     ids = pa.array(publications, type=pa.string())
     bib, refs, papers = _INPUTS
@@ -397,7 +432,7 @@ def _batch(job):
     # Never delete another session's interrupted work or a finished batch.
     temp = target.with_name(target.name + '.working-' + session)
     report = write_auto_labels(pool, temp, papers=papers)
-    receipt = dict(publications=publications,
+    receipt = dict(schema_version=2, run_fingerprint=run_fingerprint, publications=publications,
         counts=report['counts'], checksums={name: _sha(temp / name) for name in (
             'auto_labels.parquet', 'pair_evidence.parquet', 'summary.json')})
     _json_write(temp / 'batch_receipt.json', receipt)
@@ -405,22 +440,45 @@ def _batch(job):
     return receipt
 
 
-def _batch_valid(path, publications):
+def _batch_valid(path, publications, run_fingerprint):
     if not (path / '_SUCCESS').is_file() or not (path / 'batch_receipt.json').is_file():
         return False
-    receipt = json.loads((path / 'batch_receipt.json').read_text(encoding='utf-8'))
-    return receipt['publications'] == publications and all(
-        _sha(path / name) == digest for name, digest in receipt['checksums'].items())
+    try:
+        receipt = json.loads((path / 'batch_receipt.json').read_text(encoding='utf-8'))
+        if not isinstance(receipt, dict):
+            return False
+        checksums = receipt.get('checksums', {})
+        if (receipt.get('schema_version') != 2 or receipt.get('run_fingerprint') != run_fingerprint
+                or receipt.get('publications') != publications
+                or set(checksums) != {'auto_labels.parquet', 'pair_evidence.parquet', 'summary.json'}):
+            return False
+        if not all((path / name).is_file() and _sha(path / name) == digest
+                   for name, digest in checksums.items()):
+            return False
+        verify_auto_output(path)  # Includes review_queue via the pinned summary.
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def run_batched_auto(bibtex, references, output, *, papers=None, publications=None,
                      excluded_publications=(), batch_publications=100, workers=1,
                      resume=False, log=print):
     with _run_lock(output) as session:
-        return _run_batched_auto(bibtex, references, output, papers=papers,
-            publications=publications, excluded_publications=excluded_publications,
-            batch_publications=batch_publications, workers=workers, resume=resume,
-            log=log, session=session)
+        try:
+            return _run_batched_auto(bibtex, references, output, papers=papers,
+                publications=publications, excluded_publications=excluded_publications,
+                batch_publications=batch_publications, workers=workers, resume=resume,
+                log=log, session=session)
+        except BaseException as exc:
+            path = Path(output)
+            if (path / 'run_config.json').is_file():
+                pinned = _read_config(path)
+                if isinstance(exc, InputDriftError) or not _input_state_matches(path, pinned):
+                    _json_write(path / 'invalidated.json', dict(
+                        reason='pinned_input_drift', session=session,
+                        detail=str(exc), action='Preserve this output; start a new output directory.'))
+            raise
 
 
 def _run_batched_auto(bibtex, references, output, *, papers=None, publications=None,
@@ -430,10 +488,15 @@ def _run_batched_auto(bibtex, references, output, *, papers=None, publications=N
         raise ValueError('Batch size and workers must be positive')
     bibtex, references = Path(bibtex), Path(references)
     output = Path(output)
+    if (output / 'invalidated.json').exists():
+        raise ValueError('Run invalidated by input drift; preserve evidence and use a new output')
     input_paths = [bibtex, references] + ([Path(papers)] if papers else [])
     if any(p.resolve().is_relative_to(output.resolve()) for p in input_paths):
         raise ValueError('Output cannot contain input files')
-    config = dict(schema_version=1, input_checksums={str(p.resolve()): _sha(p) for p in input_paths},
+    input_hashes = {str(p.resolve()): _sha(p) for p in input_paths}
+    config = dict(schema_version=2, input_checksums=input_hashes,
+        input_snapshots={f'_inputs/{i}.parquet': input_hashes[str(p.resolve())]
+                         for i, p in enumerate(input_paths)},
         matcher_implementation_sha256=_sha(Path(__file__).with_name('auto_matcher.py')),
         policy=POLICY, batch_publications=batch_publications,
         publications=sorted(set(publications)) if publications is not None else None,
@@ -446,10 +509,25 @@ def _run_batched_auto(bibtex, references, output, *, papers=None, publications=N
     else:
         output.mkdir(parents=True)
         _json_write(output / 'run_config.json', config)
+        (output / '_inputs').mkdir()
+        for i, source in enumerate(input_paths):
+            target = output / f'_inputs/{i}.parquet'
+            # A partial copy is retained on failure; never overwrite a snapshot.
+            with source.open('rb') as reader, target.open('xb') as writer:
+                shutil.copyfileobj(reader, writer, length=1024 * 1024)
+            if _sha(target) != input_hashes[str(source.resolve())]:
+                raise InputDriftError('Input checksum changed while copying immutable snapshot')
+            target.chmod(0o444)
+    if not _input_state_matches(output, config):
+        raise InputDriftError('Input checksum changed before loading snapshots')
+    snapshots = [str((output / f'_inputs/{i}.parquet').resolve()) for i in range(len(input_paths))]
+    snapshot_checksums = {name: input_hashes[str(source.resolve())]
+                          for name, source in zip(snapshots, input_paths)}
+    run_fingerprint = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
     if (output / '_SUCCESS').exists():
         return verify_auto_output(output)
-    bib = pq.ParquetFile(bibtex).read()
-    refs = pq.ParquetFile(references).read()
+    bib = _verified_table(snapshots[0], snapshot_checksums[snapshots[0]])
+    refs = _verified_table(snapshots[1], snapshot_checksums[snapshots[1]])
     available = set(bib['arxiv_id'].to_pylist())
     selected = available if publications is None else set(publications)
     excluded = set(excluded_publications)
@@ -463,15 +541,15 @@ def _run_batched_auto(bibtex, references, output, *, papers=None, publications=N
     parts = output / '_batches'; parts.mkdir(exist_ok=True)
     jobs = [(parts / f'{i//batch_publications:05d}', selected[i:i+batch_publications])
             for i in range(0, len(selected), batch_publications)]
-    pending = [(path, ids) for path,ids in jobs if not _batch_valid(path, ids)]
+    pending = [(path, ids) for path,ids in jobs if not _batch_valid(path, ids, run_fingerprint)]
     if any(path.exists() for path, _ in pending):
         raise ValueError('Corrupt finished batch; preserve it and investigate before resuming')
     done = len(jobs) - len(pending)
     started = time.monotonic()
     log(f'Batches: {len(jobs)} | already completed: {done} | publications: {len(selected)}')
     with ProcessPoolExecutor(max_workers=workers, initializer=_initialize,
-            initargs=(str(bibtex), str(references), str(papers) if papers else None)) as executor:
-        futures = {executor.submit(_batch, (str(path), ids, session)): path for path,ids in pending}
+            initargs=(snapshots[0], snapshots[1], snapshots[2] if papers else None, snapshot_checksums)) as executor:
+        futures = {executor.submit(_batch, (str(path), ids, session, run_fingerprint)): path for path,ids in pending}
         for future in as_completed(futures):
             receipt = future.result()
             done += 1
@@ -509,8 +587,8 @@ def _run_batched_auto(bibtex, references, output, *, papers=None, publications=N
         output_checksums={name: _sha(output / name) for name in (
             'auto_labels.parquet', 'pair_evidence.parquet', 'review_queue.parquet')})
     _json_write(output / 'summary.json', report)
-    if any(_sha(path) != digest for path, digest in config['input_checksums'].items()):
-        raise ValueError('Input checksum changed during auto run; no _SUCCESS published')
+    if (output / 'invalidated.json').exists() or not _input_state_matches(output, config):
+        raise InputDriftError('Input checksum changed during auto run; no _SUCCESS published')
     (output / '_SUCCESS').write_text('completed\n', encoding='utf-8')
     return report
 

@@ -1,8 +1,0 @@
-Tested Git commit: 2ff6b979909e23f02953cc13930650692fafa4f1
-Clean checkout before tests: yes
-Command: "D:\Data Crawl\_reviews\c-review-venv\Scripts\python.exe" -m pytest tests\test_matching_auto_batches.py tests\test_matching_auto_matcher.py tests\test_matching_candidate_pool.py tests\test_matching_dataset_plan.py tests\test_matching_features.py tests\test_matching_freeze_auto.py tests\test_matching_groundtruth.py tests\test_matching_group_groundtruth.py tests\test_matching_group_inputs.py tests\test_matching_handoff.py tests\test_matching_labeling.py tests\test_matching_labeling_notebook.py tests\test_matching_labeling_table.py tests\test_matching_model.py -q -p no:cacheprovider --basetemp "D:/Data Crawl/_reviews/pytest-review2-clean-sha-final"
-
-........................................................................ [ 40%]
-........................................................................ [ 80%]
-..................................                                       [100%]
-178 passed in 32.79s
