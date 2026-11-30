@@ -268,3 +268,225 @@ def test_null_denominator_and_real_zero():
     summary['coverage']['paper_export_rate']=0
     with pytest.raises(ValueError,match='ratio mismatch'):
         rp.validate_aggregates(summary,dict(references_per_successful_version=[0],paper_observed_spans_seconds=[]))
+
+
+def test_terminal_not_found_preserves_missing_and_empty(four, tmp_path):
+    spec = four[0]
+    export = Path(spec['runtime'])/'exports/final'
+    paper = rp.generate_ids(**spec['range'])[0]
+    write_csv(export/'version_metrics.csv', [dict(arxiv_id=paper, version=v,
+        metadata_status='succeeded', source_status='not_found' if v<=20 else 'succeeded',
+        references_status='not_found' if v<=2 else 'succeeded',
+        compressed_bytes='' if v<=20 else '10', unpacked_bytes='' if v<=20 else '20',
+        kept_bytes='' if v<=20 else '5') for v in range(1,23)])
+    rows = [dict(arxiv_id=paper, version=v, status='not_found' if 1<=v<=2 else 'succeeded',
+                 reference_count=None if 1<=v<=2 else 0) for v in range(23)]
+    pq.write_table(pa.Table.from_pylist(rows,schema=rp.SNAPSHOT_SCHEMA),export/'reference_snapshots.parquet')
+    for name in ('version_metrics.csv','reference_snapshots.parquet'): rehash(spec,name)
+    edit_manifest(spec,lambda m:m.update(version_snapshots=20,version_snapshots_missing=2,version_snapshots_empty=20))
+    assert check(four)['ready']
+    summary=rp.prepare_report(export,[spec['runtime']],tmp_path/'single')
+    assert summary['coverage']['source_status']=={'not_found':20,'succeeded':2}
+    assert summary['coverage']['reference_status']=={'not_found':2,'succeeded':20}
+    assert summary['coverage']['source_coverage_rate']==2/22
+    assert summary['coverage']['reference_version_success_rate']==20/22
+    assert summary['references']['successful_version_sample_count']==20
+    assert summary['references']['mean_per_successful_version']==0
+    assert summary['references']['legacy_snapshots_excluded']==1
+
+
+def set_runs(spec, runs):
+    path=Path(spec['runtime'])/'exports/final/run_metrics.json'
+    path.write_text(json.dumps(runs))
+    rehash(spec,path.name)
+    edit_manifest(spec,lambda m:m.update(contributing_run_ids=[r['run_id'] for r in runs]))
+
+
+def local_receipt(spec, *, checkpoint=False, resources=None):
+    root=Path(spec['runtime'])
+    run=rp.read_json(root/'exports/final/run_metrics.json')[0]
+    directory=root/'metrics'/run['run_id']; directory.mkdir(parents=True,exist_ok=True)
+    (directory/('checkpoint.json' if checkpoint else 'summary.json')).write_text(json.dumps(run))
+    if resources is not None: write_csv(directory/'resources.csv',resources)
+    return directory
+
+
+def test_cumulative_waits_are_not_report_measurements(four,tmp_path):
+    spec=four[0]
+    set_runs(spec,[dict(run_id=f'r{i}',wall_seconds=10,api_wait_seconds={'total_rate_limit_seconds':value})
+                   for i,value in enumerate((1,2,4))])
+    summary=rp.prepare_report(Path(spec['runtime'])/'exports/final',[spec['runtime']],tmp_path/'out')
+    assert summary['performance']['api_wait_seconds']['total_rate_limit_seconds'] is None
+    assert summary['performance']['api_wait_seconds']['effective_crawler_seconds'] is None
+    assert summary['performance']['effective_crawler_throughput_per_hour'] is None
+    assert not summary['performance']['api_wait_coverage_complete']
+    assert len(summary['provenance']['wait_event_evidence'])==3
+
+
+@pytest.mark.parametrize('checkpoint', [False,True])
+def test_resource_intervals_require_samples_and_allow_checkpoint(four,tmp_path,checkpoint):
+    spec=four[0]; export=Path(spec['runtime'])/'exports/final'
+    local_receipt(spec,checkpoint=checkpoint)
+    summary=rp.prepare_report(export,[spec['runtime']],tmp_path/'missing')
+    assert summary['provenance']['run_ids_with_local_receipts']==['run0']
+    assert summary['provenance']['run_ids_without_local_resources']==['run0']
+    assert summary['performance']['rss_time_weighted_mean_bytes'] is None
+    local_receipt(spec,checkpoint=checkpoint,resources=[dict(elapsed_seconds=0,rss_bytes=100),
+                                                       dict(elapsed_seconds=5,rss_bytes=200)])
+    summary=rp.prepare_report(export,[spec['runtime']],tmp_path/'measured')
+    assert summary['provenance']['run_ids_without_local_resources']==[]
+    assert summary['performance']['rss_sampled_seconds']==5
+    assert summary['performance']['rss_time_weighted_mean_bytes']==100
+    assert summary['performance']['resource_sample_count']==2
+
+
+@pytest.mark.parametrize('all_missing', [False,True])
+def test_partial_and_all_missing_wall_time(four,tmp_path,all_missing):
+    for index,spec in enumerate(four):
+        if index==0 or all_missing:
+            set_runs(spec,[dict(run_id=f'run{index}')])
+    parts=[(Path(s['runtime'])/'exports/final',s['runtime']) for s in four]
+    summary=rp.prepare_combined_report(parts,tmp_path/'out')
+    p=summary['performance']
+    assert p['active_wall_seconds']==(None if all_missing else 90)
+    assert p['wall_time_measured_sessions']==(0 if all_missing else 3)
+    assert not p['wall_time_coverage_complete']
+    assert p['mean_active_seconds_per_assigned_paper'] is None
+    assert len(p['wall_time_missing_run_ids'])==(4 if all_missing else 1)
+
+
+@pytest.mark.parametrize('value', [-1,float('nan'),float('inf')])
+@pytest.mark.parametrize('field', ['wall_seconds','rss_peak_bytes','disk_observed_peak_bytes','resource','paper'])
+def test_invalid_measurements_and_timing_keys(four,tmp_path,value,field):
+    spec=four[0]; export=Path(spec['runtime'])/'exports/final'
+    if field in ('wall_seconds','rss_peak_bytes','disk_observed_peak_bytes'):
+        set_runs(spec,[dict(run_id='run0',**{field:value})])
+    else:
+        directory=local_receipt(spec)
+        if field=='resource': write_csv(directory/'resources.csv',[dict(elapsed_seconds=0,rss_bytes=value)])
+        else: write_csv(directory/'paper_metrics.csv',[dict(arxiv_id=rp.generate_ids(**spec['range'])[0],run_id='run0',elapsed_seconds=value)])
+    with pytest.raises(ValueError,match='Invalid nonnegative'):
+        rp.prepare_report(export,[spec['runtime']],tmp_path/'out')
+
+
+def test_paper_timing_outside_assignment_rejected(four,tmp_path):
+    spec=four[0]; directory=local_receipt(spec)
+    write_csv(directory/'paper_metrics.csv',[dict(arxiv_id='9912.00001',run_id='run0',elapsed_seconds=1)])
+    with pytest.raises(ValueError,match='timing identity'):
+        rp.prepare_report(Path(spec['runtime'])/'exports/final',[spec['runtime']],tmp_path/'out')
+
+
+@pytest.mark.parametrize('fault', ['checksum','file','extra_range','extra_json','symlink'])
+def test_handoff_requires_exact_verified_inventory(four,tmp_path,fault):
+    snapshot=rp.publish(four,tmp_path/'out',expected_total=10,frozen_confirmed=True,code_root=Path(__file__).parents[1])
+    name=f"per_range/{four[0]['key']}/summary.json"
+    if fault=='checksum':
+        marker=rp.read_json(snapshot/'complete.json'); marker['checksums'].pop(name)
+        (snapshot/'complete.json').write_text(json.dumps(marker))
+    elif fault=='file': (snapshot/name).unlink()
+    elif fault=='extra_range': (snapshot/'per_range/unknown').mkdir()
+    elif fault=='extra_json': (snapshot/'per_range'/four[0]['key']/'extra.json').write_text('{}')
+    elif fault=='symlink':
+        path=snapshot/name; data=path.read_bytes(); path.unlink()
+        outside=tmp_path/'outside.json'; outside.write_bytes(data); path.symlink_to(outside)
+    with pytest.raises((ValueError,OSError)):
+        rp.handoff(snapshot,tmp_path/'public')
+    assert not (tmp_path/'public').exists()
+
+
+def test_handoff_source_change_after_verification(four,tmp_path,monkeypatch):
+    snapshot=rp.publish(four,tmp_path/'out',expected_total=10,frozen_confirmed=True,code_root=Path(__file__).parents[1])
+    original=rp.verify_snapshot
+    def change(path):
+        marker=original(path)
+        (Path(path)/'summary.json').write_text('{}')
+        return marker
+    monkeypatch.setattr(rp,'verify_snapshot',change)
+    with pytest.raises(ValueError,match='changed after verification'):
+        rp.handoff(snapshot,tmp_path/'public')
+    assert not (tmp_path/'public').exists()
+
+
+def test_handoff_uses_marker_for_copied_bytes(four,tmp_path,monkeypatch):
+    snapshot=rp.publish(four,tmp_path/'out',expected_total=10,frozen_confirmed=True,code_root=Path(__file__).parents[1])
+    original=rp.shutil.copyfile
+    def change(src,dst,*args,**kwargs):
+        result=original(src,dst,*args,**kwargs)
+        if Path(dst).name=='summary.json': (snapshot/'summary.json').write_text('{}')
+        return result
+    monkeypatch.setattr(rp.shutil,'copyfile',change)
+    names=rp.handoff(snapshot,tmp_path/'public')
+    assert 'summary.json' in names
+    assert (tmp_path/'public/summary.json').read_bytes()!=(snapshot/'summary.json').read_bytes()
+
+
+def test_override_does_not_scan_unselected_export(four,monkeypatch):
+    spec=four[0]; export=Path(spec['runtime'])/'exports/final'
+    shutil.copytree(export,export.parent/'other')
+    spec['export']='final'
+    original=rp.validate_candidate
+    def check_only_selected(path,*args,**kwargs):
+        assert Path(path).name=='final'
+        return original(path,*args,**kwargs)
+    monkeypatch.setattr(rp,'validate_candidate',check_only_selected)
+    audit=check(four)
+    assert audit['ready']
+    assert audit['ranges'][0]['candidates'][1]['state']=='not_validated'
+
+
+def test_publish_reuses_preflight_and_per_range(four,tmp_path,monkeypatch):
+    audit=check(four)
+    def no_rescan(*args,**kwargs): raise AssertionError('repeated preflight')
+    monkeypatch.setattr(rp,'preflight',no_rescan)
+    import crawler.m1_report as reporting
+    monkeypatch.setattr(reporting,'prepare_report',no_rescan)
+    snapshot=rp.publish(four,tmp_path/'out',expected_total=10,frozen_confirmed=True,
+                        code_root=Path(__file__).parents[1],preflight_audit=audit)
+    assert rp.verify_snapshot(snapshot)['complete']
+    four[0]['authority']='changed request'
+    with pytest.raises(ValueError,match='request changed'):
+        rp.publish(four,tmp_path/'out',expected_total=10,frozen_confirmed=True,
+                   code_root=Path(__file__).parents[1],preflight_audit=audit)
+
+
+def test_cached_preflight_rejects_nested_spec_change(four,tmp_path):
+    audit=check(four)
+    four[0]['range']['monthly_end_ids']={'2025-01':10}
+    with pytest.raises(ValueError,match='request changed'):
+        rp.publish(four,tmp_path/'out',expected_total=10,frozen_confirmed=True,
+                   code_root=Path(__file__).parents[1],preflight_audit=audit)
+
+
+def test_checkpoint_wall_seconds_are_not_complete_system_time(four,tmp_path):
+    spec=four[0]
+    set_runs(spec,[dict(run_id='run0',wall_seconds=5,incomplete=True)])
+    local_receipt(spec,checkpoint=True,resources=[dict(elapsed_seconds=0,rss_bytes=10),dict(elapsed_seconds=5,rss_bytes=20)])
+    summary=rp.prepare_report(Path(spec['runtime'])/'exports/final',[spec['runtime']],tmp_path/'single')
+    assert summary['performance']['active_wall_seconds']==5
+    assert summary['performance']['wall_time_incomplete_run_ids']==['run0']
+    assert summary['performance']['mean_active_seconds_per_assigned_paper'] is None
+    assert summary['performance']['rss_sampled_seconds']==5
+
+
+def test_cached_preflight_rechecks_changed_export(four,tmp_path):
+    audit=check(four)
+    path=Path(four[0]['runtime'])/'exports/final/paper_metrics.csv'
+    path.write_text(path.read_text()+'broken\n')
+    with pytest.raises(ValueError,match='checksum mismatch'):
+        rp.publish(four,tmp_path/'out',expected_total=10,frozen_confirmed=True,
+                   code_root=Path(__file__).parents[1],preflight_audit=audit)
+    assert not list((tmp_path/'out').rglob('complete.json'))
+
+
+def test_failed_handoff_copy_removes_only_new_destination(four,tmp_path,monkeypatch):
+    snapshot=rp.publish(four,tmp_path/'out',expected_total=10,frozen_confirmed=True,code_root=Path(__file__).parents[1])
+    original=rp.shutil.copyfile
+    def fail(src,dst,*args,**kwargs):
+        if Path(dst).is_relative_to(tmp_path/'public'):
+            raise OSError('injected handoff copy failure')
+        return original(src,dst,*args,**kwargs)
+    monkeypatch.setattr(rp.shutil,'copyfile',fail)
+    with pytest.raises(OSError,match='injected'):
+        rp.handoff(snapshot,tmp_path/'public')
+    assert not (tmp_path/'public').exists()
+    assert rp.verify_snapshot(snapshot)['complete']

@@ -135,3 +135,35 @@ def test_combined_disjoint_exports_weight_means_and_reject_overlap(tmp_path):
     with pytest.raises(ValueError, match='Overlapping arXiv IDs'):
         prepare_combined_report([first, overlap], output)
     assert (output / 'summary.json').read_bytes() == before
+
+
+def test_wait_events_require_frozen_complete_coverage(tmp_path):
+    from crawler.m1_report import _wait_evidence
+    directory=tmp_path/'metrics/r1'; directory.mkdir(parents=True)
+    path=tmp_path/'logs/r1/events.jsonl'; path.parent.mkdir(parents=True)
+    base=dict(run_id='r1',service='arxiv',wait_category='rate_limit',job=['2501.00001',0,'discovery',0],reason='retry')
+    events=[dict(base,event='waiting',elapsed_seconds=0),dict(base,event='wait_end',elapsed_seconds=2,seconds=2)]
+    def write(events):
+        path.write_text(''.join(json.dumps(e)+'\n' for e in events))
+        return dict(incomplete=False,wait_events_coverage=dict(complete=True,unit='seconds',event_count=len(events),sha256=digest(path)))
+    receipt=write(events)
+    waits,reason=_wait_evidence(directory,'r1',receipt)
+    assert waits['total_rate_limit_seconds']==2 and reason.startswith('verified')
+    assert waits['effective_crawler_seconds'] is None
+    assert _wait_evidence(directory,'r1',{})[0]['total_rate_limit_seconds'] is None
+    for invalid in (events+[events[-1]],events[:1],events+events):
+        receipt=write(invalid)
+        assert _wait_evidence(directory,'r1',receipt)[0]['total_rate_limit_seconds'] is None
+    receipt=write(events)
+    path.write_text(path.read_text()+'{')
+    assert _wait_evidence(directory,'r1',receipt)[0]['total_rate_limit_seconds'] is None
+
+
+def test_wait_events_preserve_measured_zero_and_unverified_missing_log(tmp_path):
+    from crawler.m1_report import _wait_evidence
+    directory=tmp_path/'metrics/r'; directory.mkdir(parents=True)
+    path=tmp_path/'logs/r/events.jsonl'; path.parent.mkdir(parents=True); path.write_text('')
+    receipt=dict(incomplete=False,wait_events_coverage=dict(complete=True,unit='seconds',event_count=0,sha256=digest(path)))
+    assert _wait_evidence(directory,'r',receipt)[0]['total_rate_limit_seconds']==0
+    path.unlink()
+    assert _wait_evidence(directory,'r',receipt)[0]['total_rate_limit_seconds'] is None

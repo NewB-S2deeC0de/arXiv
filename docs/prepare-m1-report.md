@@ -50,10 +50,13 @@ Không có thao tác commit/push, thay quyền Drive, crawl hay chỉnh dữ li�
   Nhiều candidate hợp lệ hoặc có candidate lỗi sẽ dừng lựa chọn tự động.
   Sau khi đối chiếu snapshot cuối với config/completion/contributing runs, đặt
   `EXPORT_OVERRIDES[key]='tên-thư-mục-export'`, rồi chạy lại cells 3–6.
-  Override vẫn phải vượt toàn bộ validation. Nếu export cuối hỏng, khôi phục bản
+  Override vẫn phải vượt toàn bộ validation; các candidate khác chỉ inventory,
+  được ghi not_validated và không được scan bảng/hash đầy đủ. Nếu export cuối hỏng, khôi phục bản
   frozen đúng từ backup; không chọn bản cũ chỉ vì bản đó đọc được.
-- Cell 7: tạo per-range và combined qua module hiện có. Preflight được chạy lại
-  để biến notebook cũ không thể bỏ qua kiểm tra. Có thể tốn I/O trên Drive; không
+- Cell 7: tạo per-range và combined qua module hiện có. Kết quả preflight được tái sử dụng
+  chỉ khi cấu hình và frozen receipts còn khớp; manifest và checksum input vẫn
+  được xác minh trước khi đánh dấu hoàn tất. Aggregate per-range được dùng lại
+  cho combined thay vì tính hai lần. Có thể tốn I/O trên Drive; không
   đọc data/parsed, không scan storage. Không cần API key.
 - Cell 8: kiểm tra complete marker, số liệu, denominator và metric dictionary.
   Đối chiếu tổng assigned với phân công; phân biệt assigned/exported/versions.
@@ -81,7 +84,9 @@ Handoff giới hạn tổng 10 MB và từ chối một số dấu hiệu đư�
 Chạy lại với input frozen giống nhau phải cho summary/distributions giống nhau;
 provenance timestamp và tên snapshot khác là bình thường. Nếu log tài nguyên
 không có, giữ null và ghi giới hạn, không tái dựng RAM/disk. API waits ở per-range
-là bằng chứng hiện có, không dùng heuristic trừ wait để suy ra compute time.
+chỉ có số khi event coverage đầy đủ được chứng minh; summary tích lũy lịch sử
+không được cộng lại hoặc lấy bản cuối làm số đúng. Thiếu bằng chứng trả null.
+Không trừ wait để suy ra compute time; các trường effective luôn null.
 Xem metric dictionary cho mapping rubric, công thức, đơn vị, sample counts và gaps.
 
 Gate dữ liệu thật chỉ đóng sau khi người chạy xem audit của **đủ bốn range**,
@@ -103,8 +108,9 @@ completed.json nào tự chứng minh crawl thành công 100%.
 - Runtime metrics changed since export: cần đúng bản metric của thời điểm export;
   không cộng phiên mới vào export cũ.
 - Missing performance logs: được phép thiếu; xem run_ids_without_local_resources,
-  rss_sampled_seconds và null, không coi unknown là zero. Một số trường wait của
-  module cũ dùng zero mặc định, đã ghi rõ trong dictionary.
+  rss_sampled_seconds và null, không coi unknown là zero. Xem thêm
+  wall_time_measured_sessions và wall_time_missing_run_ids; mean thời gian trên
+  assigned IDs là null nếu thiếu bất kỳ session wall time nào.
 
 ## Kiểm thử local không cần Drive
 
@@ -117,3 +123,22 @@ PYTHONPATH=src python -m pytest -q
 Drive: bốn export synthetic có schema/checksum thật, preflight → per-range →
 combined → publish/readback → handoff → chạy lại so sánh thống kê. Notebook được
 kiểm tra JSON/nbformat và compile từng cell; chưa chạy kernel Colab dữ liệu thật.
+
+## Theo dõi I/O và các sửa đổi sau review b9ed935
+
+Cell preflight/publish in progress theo phase/file, không ước đoán ETA.
+Candidate được chọn có validation_io.checksum_files, checksum_bytes và
+elapsed_seconds đo trong phiên chạy. checksum_bytes là bytes được hash, không
+phải phép đo tổng network/disk I/O hoặc cache của Drive. Measurement Drive thật
+vẫn chờ người chạy. Override rõ ràng tránh scan candidate không được chọn;
+notebook tái sử dụng preflight hợp lệ và kết quả per-range. Các lần hash cần để
+kiểm tra tính toàn vẹn và readback được giữ lại.
+
+not_found cho source/reference là terminal và được giữ nguyên. Snapshot
+reference not_found dùng null count; snapshot succeeded rỗng dùng 0. Cả hai
+vẫn nằm trong mẫu số coverage, không đổi not_found thành no_tex/succeeded.
+
+Handoff chỉ chấp nhận đúng bốn thư mục per_range, mỗi thư mục đủ summary.json
+và distributions.json đã có checksum trong complete.json. File lạ/symlink bị
+chặn. Bytes được copy phải khớp checksum của marker; lỗi copy xóa đích mới
+không hoàn tất, không ghi đè đích cũ. Vẫn review bundle trước khi công khai.

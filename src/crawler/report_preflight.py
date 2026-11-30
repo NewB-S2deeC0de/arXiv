@@ -3,6 +3,7 @@
 No crawler, credentials, progress-store reconstruction, or corpus traversal.
 """
 import csv
+import copy
 import hashlib
 import importlib.metadata
 import json
@@ -14,6 +15,7 @@ from tempfile import TemporaryDirectory
 import subprocess
 import sys
 import uuid
+import time
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -99,7 +101,9 @@ def runtime_state(root):
             for p in paths if p.is_file()}
 
 
-def validate_candidate(export, spec):
+def validate_candidate(export, spec, *, progress=None):
+    started = time.perf_counter()
+    hashed_bytes = 0
     root = Path(spec['runtime']).resolve(strict=True)
     export = Path(export).resolve(strict=True)
     require(export.parent == (root / 'exports').resolve(), 'Export must be immediate runtime/exports child')
@@ -116,11 +120,16 @@ def validate_candidate(export, spec):
                 f'Unsafe manifest path: {name}')
         path = export / name
         require(not path.is_symlink() and path.is_file(), f'Missing/linked file: {name}')
+        if progress:
+            progress(f'validate {spec["key"]}/{export.name}: checksum {name} ({path.stat().st_size} bytes)')
         require(digest(path) == checksum, f'Checksum mismatch: {name}')
+        hashed_bytes += path.stat().st_size
     require(manifest['input_fingerprint'] == fingerprint(sorted(expected)), 'Wrong input fingerprint')
     schema_fp = hashlib.sha256(''.join(str(s) for s in SCHEMAS.values()).encode()).hexdigest()
     require(manifest['schema_fingerprint'] == schema_fp, 'Schema fingerprint mismatch')
     for name, schema in SCHEMAS.items():
+        if progress:
+            progress(f'validate {spec["key"]}/{export.name}: decode {name}')
         require(pq.read_schema(export / name).equals(schema), f'Schema mismatch: {name}')
         # Decode all batches to catch corrupt pages, without materializing corpus tables.
         for batch in pq.ParquetFile(export / name).iter_batches(batch_size=4096):
@@ -157,7 +166,7 @@ def validate_candidate(export, spec):
     for rows, fields in ((papers, ('discovery_status',)), (versions, ('metadata_status', 'source_status', 'references_status'))):
         for row in rows:
             for field in fields:
-                allowed = {'succeeded', 'failed', 'not_found'} if field in ('discovery_status', 'metadata_status') else {'succeeded', 'failed', 'no_tex'} if field == 'source_status' else {'succeeded', 'failed'}
+                allowed = {'succeeded', 'failed', 'not_found'} if field in ('discovery_status', 'metadata_status') else {'succeeded', 'failed', 'no_tex', 'not_found'} if field == 'source_status' else {'succeeded', 'failed', 'not_found'}
                 require(row[field] in allowed, f'Nonterminal/unknown {field}: {row[field]}')
     # Project only identity columns, stream large reference tables.
     paper_keys = []
@@ -191,10 +200,10 @@ def validate_candidate(export, spec):
         key = (row['arxiv_id'], row['version'])
         require(row['arxiv_id'] in id_set and row['version'] >= 0 and
                 (row['version'] == 0 or key in key_set), 'Invalid snapshot linkage')
-        require(row['status'] in ('succeeded', 'failed'), 'Nonterminal/unknown snapshot status')
+        require(row['status'] in ('succeeded', 'failed', 'not_found'), 'Nonterminal/unknown snapshot status')
         count = row['reference_count']
         require((row['status'] == 'succeeded' and type(count) is int and count >= 0)
-                or (row['status'] == 'failed' and count is None), 'Snapshot status/count inconsistent')
+                or (row['status'] in ('failed', 'not_found') and count is None), 'Snapshot status/count inconsistent')
     snapshot_map = {k: r for k, r in zip(skeys, snapshots)}
     for key, row in zip(keys, versions):
         require(key in snapshot_map and snapshot_map[key]['status'] == row['references_status'],
@@ -242,17 +251,25 @@ def validate_candidate(export, spec):
                 'Final snapshot is operator-attested; completion has no export-content binding.']
     return {'export': export.name, 'manifest_sha256': digest(export / 'manifest.json'),
             'manifest': manifest, 'assigned_ids': expected, 'warnings': warnings,
+            'validation_io': {'checksum_bytes': hashed_bytes, 'checksum_files': len(checksums),
+                              'elapsed_seconds': time.perf_counter() - started},
             'completion_evidence': {k: completion.get(k) for k in ('completed_at', 'expected_papers', 'contributing_run_ids', 'status_counts')},
             'status_counts': {f: dict(Counter(r[f] for r in rows)) for rows, f in (
                 (papers, 'discovery_status'), (versions, 'metadata_status'), (versions, 'source_status'),
                 (versions, 'references_status'))}}
 
 
-def preflight(specs, *, expected_total, frozen_confirmed=False):
+def _request_identity(specs, expected_total, frozen_confirmed):
+    return {'specs': [copy.deepcopy({**s, 'runtime': str(Path(s['runtime']).resolve())}) for s in specs],
+            'expected_total': expected_total, 'frozen_confirmed': frozen_confirmed}
+
+
+def preflight(specs, *, expected_total, frozen_confirmed=False, progress=None):
     require(len(specs) == 4 and {s['key'] for s in specs} == set(RANGES), 'Exactly four expected ranges required')
     roots = [Path(s['runtime']).resolve(strict=True) for s in specs]
     require(len(set(roots)) == 4, 'Duplicate physical runtime paths')
-    audit = {'ready': False, 'ranges': [], 'errors': [], 'runtime_receipts': {}}
+    audit = {'ready': False, 'ranges': [], 'errors': [], 'runtime_receipts': {},
+             'request_identity': _request_identity(specs, expected_total, frozen_confirmed)}
     all_ids, all_runs, all_exports = set(), set(), set()
     for spec, root in zip(specs, roots):
         row = {'key': spec['key'], 'candidates': [], 'selected': None}
@@ -267,8 +284,12 @@ def preflight(specs, *, expected_total, frozen_confirmed=False):
                 if not child.is_dir():
                     continue
                 candidate = {'export': child.name, 'valid': False}
+                if spec.get('export') and child.name != spec['export']:
+                    candidate.update(state='not_validated', reason='Explicit override: inventory only, not eligible for selection')
+                    row['candidates'].append(candidate)
+                    continue
                 try:
-                    candidate.update(validate_candidate(child, spec), valid=True)
+                    candidate.update(validate_candidate(child, spec, progress=progress), valid=True)
                 except (OSError, ValueError, KeyError, TypeError) as exc:
                     candidate['error'] = str(exc)
                 row['candidates'].append(candidate)
@@ -312,10 +333,24 @@ def verify_snapshot(path):
     require(marker.get('complete') is True, 'Snapshot is not complete')
     require({'summary.json', 'distributions.json', 'audit.json', 'provenance.json',
              'metric_dictionary.md'} <= set(marker['checksums']), 'Incomplete output checksum inventory')
-    for name, checksum in marker['checksums'].items():
+    checksums = marker['checksums']
+    expected_per_range = {f'per_range/{key}/{name}' for key in RANGES
+                          for name in ('summary.json', 'distributions.json')}
+    require(expected_per_range <= set(checksums), 'Missing per-range checksum inventory')
+    per_range = path / 'per_range'
+    require(per_range.is_dir() and not per_range.is_symlink(), 'Missing/linked per_range directory')
+    require({p.name for p in per_range.iterdir()} == set(RANGES), 'Unknown or missing per-range directories')
+    for directory in per_range.iterdir():
+        require(directory.is_dir() and not directory.is_symlink(), 'Invalid/linked per-range directory')
+        require({p.name for p in directory.iterdir()} == {'summary.json', 'distributions.json'},
+                'Unknown or missing per-range files')
+    for name, checksum in checksums.items():
         require(Path(name).is_relative_to('.') and '..' not in Path(name).parts,
                 'Unsafe output path')
-        require(digest(path / name) == checksum, f'Output checksum mismatch: {name}')
+        target = path / name
+        require(not target.is_symlink() and all(not ancestor.is_symlink()
+                for ancestor in target.parents if ancestor != path.parent), 'Linked snapshot file/path')
+        require(digest(target) == checksum, f'Output checksum mismatch: {name}')
     return marker
 
 
@@ -357,9 +392,16 @@ def validate_aggregates(summary, distributions):
                 'Output distribution mean mismatch')
 
 
-def publish(specs, output_root, *, expected_total, frozen_confirmed, code_root):
-    """Always revalidate; prior notebook variables cannot authorize publication."""
-    audit = preflight(specs, expected_total=expected_total, frozen_confirmed=frozen_confirmed)
+def publish(specs, output_root, *, expected_total, frozen_confirmed, code_root,
+            preflight_audit=None, progress=None):
+    """Reuse validated tables only for identical specs and unchanged frozen inputs.
+
+    Publication always rechecks manifest identity, runtime receipts and final hashes.
+    """
+    audit = preflight_audit if preflight_audit is not None else preflight(
+        specs, expected_total=expected_total, frozen_confirmed=frozen_confirmed, progress=progress)
+    require(audit.get('request_identity') == _request_identity(specs, expected_total, frozen_confirmed),
+            'Preflight request changed; rerun preflight')
     require(audit['ready'], json.dumps(audit['errors']))
     output_root = Path(output_root).resolve()
     for spec in specs:
@@ -369,11 +411,15 @@ def publish(specs, output_root, *, expected_total, frozen_confirmed, code_root):
     stage = snapshot.parent / ('.staging-' + snapshot.name)
     stage.mkdir(parents=True, exist_ok=False)
     try:
-        parts, identities = [], []
+        parts, identities, prepared = [], [], []
         for spec, row in zip(specs, audit['ranges']):
             root = Path(spec['runtime']).resolve()
             chosen = next(c for c in row['candidates'] if c['export'] == row['selected'])
             export = root / 'exports' / row['selected']
+            require(runtime_state(root) == audit['runtime_receipts'][spec['key']], 'Runtime changed since preflight')
+            require(digest(export / 'manifest.json') == chosen['manifest_sha256'], 'Manifest changed since preflight')
+            if progress:
+                progress(f'aggregate {spec["key"]}: selected export {row["selected"]}')
             # Frozen export summaries govern sessions; runtime summary replacements must match.
             frozen_runs = {r['run_id']: r for r in read_json(export / 'run_metrics.json')}
             for run in chosen['manifest']['contributing_run_ids']:
@@ -382,13 +428,15 @@ def publish(specs, output_root, *, expected_total, frozen_confirmed, code_root):
                     if path.exists():
                         require(read_json(path) == frozen_runs[run], f'Runtime metrics changed since export: {run}')
                         break
-            prepare_report(export, [root], stage / 'per_range' / spec['key'])
+            per_output = stage / 'per_range' / spec['key']
+            summary = prepare_report(export, [root], per_output, progress=progress)
+            prepared.append((summary, read_json(per_output / 'distributions.json')))
             parts.append((export, root))
             identities.append({'key': spec['key'], 'range': spec['range'], 'assigned_count': len(chosen['assigned_ids']),
                                'export': row['selected'], 'manifest_sha256': chosen['manifest_sha256'],
                                **{k: chosen['manifest'].get(k) for k in ('schema_version', 'input_fingerprint', 'config_fingerprint', 'schema_fingerprint', 'contributing_run_ids')},
                                'selection_rationale': row['rationale'], 'warnings': chosen['warnings']})
-        combined = prepare_combined_report(parts, stage)
+        combined = prepare_combined_report(parts, stage, prepared_reports=prepared, progress=progress)
         validate_aggregates(combined, read_json(stage / 'distributions.json'))
         for spec in specs:
             per = stage / 'per_range' / spec['key']
@@ -407,6 +455,8 @@ def publish(specs, output_root, *, expected_total, frozen_confirmed, code_root):
             export = Path(spec['runtime']) / 'exports' / row['selected']
             require(digest(export / 'manifest.json') == chosen['manifest_sha256'], 'Manifest changed')
             for name, checksum in chosen['manifest']['checksums'].items():
+                if progress:
+                    progress(f'final input verification {spec["key"]}: {name}')
                 require(digest(export / name) == checksum, 'Export changed during aggregation')
         atomic_json(stage / 'audit.json', audit)
         (stage / 'metric_dictionary.md').write_text((Path(__file__).parents[2] / 'docs/m1-metric-dictionary.md').read_text(), encoding='utf8')
@@ -418,6 +468,8 @@ def publish(specs, output_root, *, expected_total, frozen_confirmed, code_root):
                     'limitations': combined['limitations']})
         checksums = {p.relative_to(stage).as_posix(): digest(p) for p in stage.rglob('*') if p.is_file()}
         # Copy/readback works on Drive/FUSE; completion is written last.
+        if progress:
+            progress(f'publish: copy and readback {len(checksums)} aggregate files')
         shutil.copytree(stage, snapshot)
         for name, checksum in checksums.items():
             require(digest(snapshot / name) == checksum, f'Publication readback failed: {name}')
@@ -435,21 +487,41 @@ def publish(specs, output_root, *, expected_total, frozen_confirmed, code_root):
 def handoff(snapshot, destination, *, max_bytes=10_000_000):
     """Explicit local copy of reviewed aggregates. Never overwrite or touch git."""
     snapshot, destination = Path(snapshot), Path(destination)
-    verify_snapshot(snapshot)
+    marker = verify_snapshot(snapshot)
     files = ['summary.json', 'distributions.json', 'provenance.json', 'metric_dictionary.md']
-    files += [p.relative_to(snapshot).as_posix() for p in (snapshot / 'per_range').glob('*/*.json')
-              if p.name in ('summary.json', 'distributions.json')]
+    files += [f'per_range/{key}/{name}' for key in RANGES
+              for name in ('summary.json', 'distributions.json')]
+    require(set(files) <= set(marker['checksums']), 'Unverified handoff file')
     payload = {name: (snapshot / name).read_bytes() for name in files}
+    for name, data in payload.items():
+        require(hashlib.sha256(data).hexdigest() == marker['checksums'][name],
+                f'Handoff input changed after verification: {name}')
     require(sum(map(len, payload.values())) <= max_bytes, 'Handoff too large; review chart inputs before publishing')
     for name, data in payload.items():
         text = data.decode('utf8')
         require(not re.search(r'(/content/|/home/|/Users/|drive\.google\.com|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?:api[_-]?key|access_token|secret)\s*[\"\x27]?\s*[:=])', text, re.I),
                 f'Potential private content in {name}; inspect and sanitize upstream')
     require(not destination.exists(), 'Handoff destination already exists; choose a new directory')
-    destination.mkdir(parents=True)
-    for name, data in payload.items():
-        path = destination / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        require(digest(path) == digest(snapshot / name), 'Handoff readback failed')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = destination.parent / ('.handoff-' + uuid.uuid4().hex)
+    try:
+        staging.mkdir()
+        for name, data in payload.items():
+            path = staging / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            require(digest(path) == marker['checksums'][name], 'Handoff readback failed')
+        # mkdir is the no-overwrite guard even if another process created destination.
+        destination.mkdir()
+        try:
+            for name in files:
+                target = destination / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(staging / name, target)
+                require(digest(target) == marker['checksums'][name], 'Handoff copy verification failed')
+        except BaseException:
+            shutil.rmtree(destination)
+            raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return files
