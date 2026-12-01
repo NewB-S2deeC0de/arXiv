@@ -541,8 +541,14 @@ def test_release_round_trip_and_rejects_mismatched_inputs(inputs, tmp_path, monk
     uploaded = []
     monkeypatch.setattr(upload, "_upload_verified", lambda directory, repo, manifest: uploaded.append(manifest))
     upload_dataset(destination, "fixture/group")
-    upload_dataset(member, "fixture/member")
+    trusted = digest(member / "package_manifest.json")
+    upload_dataset(member, "fixture/member", manifest_sha256=trusted)
     assert uploaded == [manifest, child]
+    # Equivalent JSON still has different bytes from the approved artifact.
+    with (member / "package_manifest.json").open("a") as handle:
+        handle.write("\n")
+    with pytest.raises(ValueError, match="independently recorded"):
+        upload_dataset(member, "fixture/member", manifest_sha256=trusted)
     for key, value in (
         ("release", {}),
         ("prediction_receipt", {}),

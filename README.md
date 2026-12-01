@@ -610,9 +610,9 @@ giới hạn trong `reports/` không thay thế việc chạy toàn bộ E2/E3 t
 E1 không thay đổi code E2 hay cắt bớt nhãn để giảm RAM.
 
 `provenance/integration_contract.json` ghi đường dẫn split đúng, schema chín
-cột predictions và yêu cầu pin cả năm bảng nguồn. Các bảng elements/hierarchy
-hợp nhất cùng snapshot M2 còn cần nhóm E2/E3 cung cấp trước khi nghiệm thu
-pipeline cuối. Với E3, báo MRR@5 tổng hợp theo đề và thêm manual-only/auto-only,
+cột predictions và yêu cầu pin cả năm bảng nguồn. Tại thời điểm bàn giao E1,
+elements và hierarchy còn chờ hợp nhất. Lần chạy E3 đã kiểm tra cả năm bảng
+theo checksum trong `config/matching-e3-corpus.json`. Với E3, báo MRR@5 tổng hợp theo đề và thêm manual-only/auto-only,
 kèm denominator; không đổi schema predictions hoặc xem entry chưa gán là
 no-match. Nhãn auto là silver nên chỉ số trên auto không thay cho đánh giá
 độ đúng theo người gán nhãn.
@@ -726,13 +726,24 @@ hold và đối chiếu từng bộ candidates với references thật khi chạ
 Archive single-case cũ tiếp tục được đọc, không đổi nhãn hay bytes.
 
 E3 đối chiếu predictions với ground truth theo
-`(arxiv_id, citation_key, partition)`. MRR@5 chỉ tính các nhãn có reference
-matching. Entry có nhãn no-match và entry chưa gán nhãn đều nằm ngoài mẫu số.
+`(arxiv_id, citation_key, partition)`. Metric `mrr-at-5-all-labelled-v1` lấy
+trung bình reciprocal rank trên tất cả entry đã gán nhãn. Nhãn no-match và
+target nằm ngoài top 5 đóng góp 0. Entry chưa gán nhãn nằm ngoài mẫu số.
+
+| Split | Đã gán nhãn | Có match | No-match | MRR@5 | Manual (số nhãn) | Auto (số nhãn) |
+|---|---:|---:|---:|---:|---:|---:|
+| Valid | 280 | 116 | 164 | 0,414286 | 0,4125 (80) | 0,415 (200) |
+| Test | 276 | 82 | 194 | 0,297101 | 0,475 (80) | 0,224490 (196) |
+
+Điểm phụ `mrr_at_5_matching_only` bằng 1,0 trên cả hai split. Mô hình ở
+`0f754de` tạo 597.381 predictions. Sau khi sửa mẫu số ở `c6d5607`, nhóm dùng
+lại predictions có receipt để tính điểm, đối chiếu kết quả từ shards và
+kiểm tra gói group cùng bốn gói thành viên. Bốn tập publication rời nhau,
+mỗi tập có 5.000 bài; hợp của chúng phủ đủ 20.000 bài và tổng số dòng khớp
+gói group ở cả sáu bảng. Đây là kết quả kiểm tra local trước khi publish.
 Xem [quy trình E3](docs/matching-e3.md#run-e2-and-package-the-predictions) và
 [Dataset Card](docs/huggingface/README.md) cho sáu bảng Hugging Face.
-Schema chín cột predictions giữ nguyên. Full E2/E3 trên bộ năm bảng coherent,
-benchmark toàn bộ và QC 120 trường hợp vẫn là công việc cần hoàn tất riêng;
-test E1 không thay cho nghiệm thu pipeline đó.
+QC thủ công 120 trường hợp là hạng mục nghiệm thu riêng.
 
 E1 được tổ chức thành năm module, bên cạnh hai module E2 có sẵn:
 

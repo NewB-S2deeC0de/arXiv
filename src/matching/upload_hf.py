@@ -392,9 +392,11 @@ def extract_member_dataset(directory, member_papers, destination, *, member=None
         staged.rename(destination)
 
 
-def upload_dataset(directory, repo_id):
+def upload_dataset(directory, repo_id, *, manifest_sha256=None):
     with TemporaryDirectory(dir=Path(directory).resolve().parent) as work:
         staged = snapshot(directory, Path(work) / "dataset")
+        if manifest_sha256 is not None and digest(staged / PACKAGE_MANIFEST) != manifest_sha256:
+            raise ValueError("Package manifest differs from the independently recorded SHA-256")
         _, manifest = _verified_package(staged)
         if manifest.get("mode") != "release":
             raise ValueError("Upload requires a package staged in release mode")
@@ -449,6 +451,7 @@ def main():
     upload = commands.add_parser("upload")
     upload.add_argument("--dataset-dir", type=Path, required=True)
     upload.add_argument("--repo-id", required=True)
+    upload.add_argument("--manifest-sha256", help="Verify the staged package against a trusted manifest digest")
     args = parser.parse_args()
     try:
         if args.command == "stage":
@@ -460,7 +463,7 @@ def main():
             extract_member_dataset(args.group_dir, args.member_papers, args.dataset_dir, member=args.member)
             print(args.dataset_dir)
         else:
-            upload_dataset(args.dataset_dir, args.repo_id)
+            upload_dataset(args.dataset_dir, args.repo_id, manifest_sha256=args.manifest_sha256)
     except (ImportError, OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 

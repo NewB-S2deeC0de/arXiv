@@ -186,12 +186,25 @@ python -m matching.upload_hf extract-member `
   --dataset-dir "$run/hf_member"
 ```
 
-Each member authenticates to Hugging Face with their own account and
-uploads their extracted package:
+The following SHA-256 digests identify the verified local packages in
+`runtime/matching/e3-all-labelled-verified`. Each digest covers the package
+manifest, including its exact shard inventory and checksums.
+
+| Package | Manifest SHA-256 |
+|---|---|
+| group | `9847350d401dc46adf8f19110eb6e814a5f3429919a36aade81e3b8ee1353125` |
+| Hieu | `13c150903eef5142b1b69ce35457bb8f9b6bd4745501636f98604bb8be677a75` |
+| Tan | `e277f9911d676aaf788e111a97ea8e97acd261f64d790aa66cdc3cab7b5e13bf` |
+| kien | `6333f604a8396fc842418236f2ddaff3a3b139f113e5284bcd5600cd7efdcdea` |
+| theanh | `b588c5592c83ecaef84a2bb3097472771474e31031c23b7b0ee55c1363557a17` |
+
+Use the digest for the approved package when uploading. For example, Tan's
+verified package uses the following command.
 
 ```powershell
 python -m matching.upload_hf upload `
-  --dataset-dir "$run/hf_member" --repo-id OWNER/DATASET
+  --dataset-dir "$m3/e3-all-labelled-verified/hf_members/Tan" --repo-id OWNER/DATASET `
+  --manifest-sha256 e277f9911d676aaf788e111a97ea8e97acd261f64d790aa66cdc3cab7b5e13bf
 ```
 
 The command prints the dataset and commit URLs. Check the dataset in a
@@ -202,6 +215,6 @@ signed-out browser and open all six configs in the Viewer. With the
 from datasets import load_dataset
 
 for name in ("papers", "references", "elements", "hierarchy", "bibtex", "predictions"):
-    rows = load_dataset("OWNER/DATASET", name, split="train", streaming=True)
+    rows = load_dataset("OWNER/DATASET", name, revision="PUBLISHED_COMMIT_SHA", split="train", streaming=True)
     print(name, next(iter(rows), None))
 ```
