@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "e1_manifest_sha256": "64b51c937358df9b43909745bd9053cb321b66dd16ddcfd8c51e3ff2a0684ad8",
+  "labels_sha256": "5741e883e8e87df12e5f6a3d500d0310374ab19310f46a944d7dc848f51449e9",
+  "split_sha256": "bfe1bc21d0f6faed6e0e4cf90ea7a8ee481b7c33f0779b418400c6678d85b525",
+  "group_publication_ids_sha256": "75c84e0257594cfd7987956c0f8cb8db833a49b1b7745c801f4e7fb7f4390815",
+  "members": {
+    "Hieu": {
+      "papers_sha256": "50c9a9d3f3858886d5bf99b71ee5fcbf3005fbf8f20e5f1d0cb9b1ccf5e265a5",
+      "publication_count": 5000,
+      "publication_ids_sha256": "0e89512161658aa6e720236c46054a79adb45977eeeaed2e1c5fc8ef49ca3953"
+    },
+    "Tan": {
+      "papers_sha256": "092d76372b79d7fc3c747bd25ab962041554e22c4d38a2797b5d9db76c89be2b",
+      "publication_count": 5000,
+      "publication_ids_sha256": "d00a055a70830734775e4a7a6e6b982a7a15c9b542330079c47351ba769076cf"
+    },
+    "kien": {
+      "papers_sha256": "c34da4d2e8a0b313ee9d5ea8173baf21a14e69405c6bd225142b40064bfc3bca",
+      "publication_count": 5000,
+      "publication_ids_sha256": "4b9c3c8de484d5a3fb135710f60fecfc26ef4964642d9dfda99aefbcbc73662b"
+    },
+    "theanh": {
+      "papers_sha256": "85ad05ccaa5662056620a93ac22227cdf43ba29aa52f917b945851a6c7c9a0f7",
+      "publication_count": 5000,
+      "publication_ids_sha256": "e4d9c533c9fa69288706655671d82354c9830a22447a257c5cfd9499c5d7c720"
+    }
+  }
+}

@@ -1,6 +1,7 @@
 from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 
 from matching.features import FEATURE_NAMES
 from matching.model import PREDICTION_COLUMNS, run
@@ -118,6 +119,12 @@ def test_run_trains_lightgbm_and_writes_all_outputs(tmp_path):
     assert len(scores) == 9
     assert all(feature in scores[0] for feature in FEATURE_NAMES)
     assert all(0.0 <= score['score'] <= 1.0 for score in scores)
+    title_scores = {
+        (row['arxiv_id'], row['citation_key'], row['ref_arxiv_id']): row['feat_title_char_tfidf']
+        for row in scores
+    }
+    assert title_scores['p1', 'a1', 'r1'] == pytest.approx(1.0)
+    assert title_scores['p3', 'c1', 't1'] == 0.0
 
     assert (output_dir / 'lgbm_model.txt').stat().st_size > 0
     importance_rows = (output_dir / 'feature_importances.csv').read_text(encoding='utf-8')
@@ -146,6 +153,78 @@ def test_run_is_deterministic(tmp_path):
         pq.read_table(tmp_path / 'first' / 'predictions_raw.parquet').to_pylist()
         == pq.read_table(tmp_path / 'second' / 'predictions_raw.parquet').to_pylist()
     )
+
+
+@pytest.mark.parametrize(('change', 'message'), [
+    ('duplicate', 'duplicate key'),
+    ('paper_without_bibtex', 'Split publications absent from BibTeX'),
+    ('paper_outside_split', 'outside the publication split'),
+    ('partition', 'wrong partition'),
+    ('target', 'outside its reference pool'),
+    ('citation_key', 'absent from BibTeX'),
+])
+def test_run_rejects_groundtruth_contract_errors_before_training(tmp_path, monkeypatch, change, message):
+    paths = _fixture(tmp_path)
+    groundtruth = pq.read_table(paths['groundtruth']).to_pylist()
+    splits = {row['arxiv_id']: row['partition'] for row in groundtruth}
+    if change == 'duplicate':
+        groundtruth.append(groundtruth[0])
+    elif change == 'paper_without_bibtex':
+        splits['p4'] = 'test'
+    elif change == 'paper_outside_split':
+        del splits['p2']
+    elif change == 'partition':
+        splits['p2'] = 'test'
+    elif change == 'target':
+        groundtruth[0]['groundtruth_arxiv_id'] = 's1'
+    else:
+        groundtruth[0]['citation_key'] = 'absent'
+    _write(paths['groundtruth'], groundtruth, GROUNDTRUTH_SCHEMA)
+    split_path = tmp_path / 'publication_split.parquet'
+    pq.write_table(pa.Table.from_pylist([
+        {'arxiv_id': paper, 'partition': partition} for paper, partition in splits.items()
+    ]), split_path)
+
+    def unexpected_training(*args):
+        pytest.fail('model training must follow contract checks')
+
+    monkeypatch.setattr('matching.model.train_model', unexpected_training)
+    with pytest.raises(ValueError, match=message):
+        run(
+            bibtex_path=paths['bibtex'], references_path=paths['references'],
+            elements_path=paths['elements'], groundtruth_path=paths['groundtruth'],
+            splits_path=split_path, output_dir=tmp_path / 'model',
+        )
+
+
+def test_model_and_validator_share_three_column_handoff(tmp_path):
+    from matching.validate_predictions import build_predictions
+
+    paths = _fixture(tmp_path)
+    labels = pq.read_table(paths['groundtruth'])
+    splits = tmp_path / 'publication_split.parquet'
+    pq.write_table(pa.Table.from_pylist([
+        {'arxiv_id': 'p1', 'partition': 'train'},
+        {'arxiv_id': 'p2', 'partition': 'valid'},
+        {'arxiv_id': 'p3', 'partition': 'test'},
+    ]), splits)
+    # p3 belongs to the split and has BibTeX, but has no ground-truth rows.
+    pq.write_table(labels.slice(0, 3).drop(['partition']), paths['groundtruth'])
+    summary = run(
+        bibtex_path=paths['bibtex'], references_path=paths['references'],
+        elements_path=paths['elements'], groundtruth_path=paths['groundtruth'],
+        splits_path=splits, output_dir=tmp_path / 'model',
+    )
+    assert summary['training_pairs'] == 6
+    final = tmp_path / 'predictions.parquet'
+    assert build_predictions(final, splits, paths['bibtex'], paths['references'],
+                             paths['groundtruth'], summary['outputs']['predictions_raw'],
+                             model_output=True) == 4
+    unlabelled = pq.read_table(final).to_pylist()[-1]
+    assert unlabelled['arxiv_id'] == 'p3'
+    assert unlabelled['partition'] == 'test'
+    assert unlabelled['groundtruth_arxiv_id'] is None
+    assert {unlabelled['cand_1'], unlabelled['cand_2']} == {'t1', 't2'}
 
 
 def test_discover_reference_path_ignores_hidden_and_staging_and_requires_manifest(tmp_path):
