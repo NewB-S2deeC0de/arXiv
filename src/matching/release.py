@@ -1,5 +1,6 @@
 """Pinned inputs and provenance for the official matching release."""
 
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -12,6 +13,7 @@ from crawler.storage import digest
 CONFIG = Path(__file__).resolve().parents[2] / "config"
 TABLE_GROUPS = dict(papers="m1", references="m1", bibtex="m2",
                     elements="m2", hierarchy="m2")
+TRAINING_SOURCE_FILES = ("model.py", "features.py", "validate_predictions.py", "release.py")
 
 
 def read_json(path):
@@ -19,6 +21,37 @@ def read_json(path):
     if not isinstance(value, dict):
         raise ValueError(f"Expected a JSON object: {path}")
     return value
+
+
+def publication_ids_digest(ids):
+    return hashlib.sha256("\n".join(sorted(ids)).encode("utf-8")).hexdigest()
+
+
+def is_hex_digest(value, length=64):
+    return isinstance(value, str) and len(value) == length and all(c in "0123456789abcdef" for c in value)
+
+
+def package_release_pins():
+    locator = read_json(CONFIG / "matching-e1-release.json")
+    corpus_path = CONFIG / "matching-e3-corpus.json"
+    corpus = read_json(corpus_path)
+    package = read_json(CONFIG / "matching-e3-package.json")
+    members = package["members"]
+    if (package["schema_version"] != 1
+            or package["e1_manifest_sha256"] != locator["handoff_manifest_sha256"]
+            or corpus["e1_release"] != locator["release_id"]
+            or members.keys() != corpus["member_m2_sha256"].keys()
+            or sum(pin["publication_count"] for pin in members.values()) != corpus["tables"]["papers"]["rows"]):
+        raise ValueError("Package assignment pins differ from the approved release")
+    release = {
+        "e1_release": locator["release_id"],
+        "e1_url": locator["view_url"],
+        "e1_manifest_sha256": package["e1_manifest_sha256"],
+        "corpus_manifest_sha256": digest(corpus_path),
+        "inputs_sha256": {**{name: corpus["tables"][name]["sha256"] for name in TABLE_GROUPS},
+                          "labels": package["labels_sha256"], "splits": package["split_sha256"]},
+    }
+    return release, corpus["tables"], package
 
 
 def snapshot(path, destination):
@@ -89,18 +122,30 @@ def write_receipt(path, receipt):
 
 
 def verify_training(receipt, release):
-    if (receipt.get("schema_version") != 1 or receipt.get("status") != "complete"
-            or receipt.get("release") != release or not receipt.get("code_commit")
-            or not receipt.get("predictions_raw_sha256") or not receipt.get("model_sha256")):
+    if (not isinstance(receipt, dict) or receipt.get("schema_version") != 1
+            or receipt.get("status") != "complete" or receipt.get("release") != release
+            or not is_hex_digest(receipt.get("predictions_raw_sha256"))
+            or not is_hex_digest(receipt.get("model_sha256"))
+            or not is_hex_digest(receipt.get("code_commit"), 40)
+            or not isinstance(receipt.get("implementation_sha256"), dict)
+            or receipt["implementation_sha256"].keys() != {
+                f"src/matching/{name}" for name in TRAINING_SOURCE_FILES
+            }
+            or not all(is_hex_digest(value) for value in receipt["implementation_sha256"].values())):
         raise ValueError("Training receipt does not match the verified release")
 
 
-def verify_prediction_receipt(receipt, predictions, release):
-    if (receipt.get("schema_version") != 1 or receipt.get("status") != "complete"
-            or receipt.get("predictions_sha256") != digest(predictions)):
+def verify_prediction_lineage(receipt, release):
+    if (not isinstance(receipt, dict) or receipt.get("schema_version") != 1
+            or receipt.get("status") != "complete" or not is_hex_digest(receipt.get("predictions_sha256"))):
         raise ValueError("Prediction receipt does not match the final predictions")
-    training = receipt.get("training", {})
-    verify_training(training, release)
+    verify_training(receipt.get("training"), release)
+
+
+def verify_prediction_receipt(receipt, predictions, release):
+    verify_prediction_lineage(receipt, release)
+    if receipt["predictions_sha256"] != digest(predictions):
+        raise ValueError("Prediction receipt does not match the final predictions")
     return receipt
 
 

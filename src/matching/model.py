@@ -35,7 +35,7 @@ from .features import (
     text_of,
 )
 from .validate_predictions import read_matching_scope
-from .release import add_run_mode, digest, snapshot, verify_release, write_receipt
+from .release import TRAINING_SOURCE_FILES, add_run_mode, digest, snapshot, verify_release, write_receipt
 
 PARTITIONS = ('train', 'valid', 'test')
 CANDIDATE_COLUMNS = tuple(f'cand_{index}' for index in range(1, 6))
@@ -416,7 +416,7 @@ def run(
         ).strip()
         implementation = {
             f"src/matching/{name}": digest(Path(__file__).with_name(name))
-            for name in ("model.py", "features.py", "validate_predictions.py", "release.py")
+            for name in TRAINING_SOURCE_FILES
         }
         staged = work / "outputs"
         summary = _train_and_rank(

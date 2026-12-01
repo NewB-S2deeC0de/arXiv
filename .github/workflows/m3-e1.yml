@@ -10,6 +10,7 @@ on:
       - 'notebooks/labeling_tool.ipynb'
       - 'notebooks/requirements-labeling.txt'
       - 'config/matching-e1-release.json'
+      - 'config/matching-e3-*.json'
       - '.gitattributes'
       - '.github/workflows/m3-e1.yml'
   workflow_dispatch:

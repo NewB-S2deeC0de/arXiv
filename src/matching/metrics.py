@@ -25,9 +25,12 @@ from .validate_predictions import (
 )
 
 
+METRIC_VERSION = "mrr-at-5-all-labelled-v1"
+
+
 def reciprocal_rank_at_5(groundtruth, candidates):
     if groundtruth is None:
-        raise ValueError("reciprocal rank requires a matching ground truth")
+        return 0.0
     for rank, candidate in enumerate(candidates[:5], start=1):
         if candidate == groundtruth:
             return 1.0 / rank
@@ -50,14 +53,12 @@ def evaluate_predictions(predictions, labels, splits=None):
             raise ValueError("Split label_pool must be manual or auto for every publication")
     _require_keys(labelled.keys(), labelled.keys() & rows.keys(), "labels")
     _require_keys({paper for paper, _ in rows}, partitions.keys(), "prediction publications")
-    totals = {"valid": 0.0, "test": 0.0}
-    counts = dict.fromkeys(totals, 0)
-    no_match = dict.fromkeys(totals, 0)
-    by_pool = {
-        partition: {pool: {"n_queries": 0, "n_no_match": 0, "total": 0.0}
-                    for pool in ("manual", "auto")}
-        for partition in totals
-    }
+    def bucket():
+        return {"n_labelled": 0, "n_matching": 0, "n_no_match": 0, "total": 0.0}
+
+    overall = {partition: bucket() for partition in ("valid", "test")}
+    by_pool = {partition: {pool: bucket() for pool in ("manual", "auto")}
+               for partition in overall}
     for key, row in rows.items():
         label = labelled.get(key)
         target = label[GROUNDTRUTH] if label is not None else None
@@ -68,36 +69,34 @@ def evaluate_predictions(predictions, labels, splits=None):
             raise ValueError(f"predictions: {key!r} has wrong partition {row['partition']!r}")
         if partition == "train" or label is None:
             continue
-        if target is None:
-            no_match[partition] += 1
-            if pools:
-                by_pool[partition][pools[key[0]]]["n_no_match"] += 1
-            continue
-        candidates = [row[column] for column in CANDIDATE_COLUMNS]
-        counts[partition] += 1
-        score = reciprocal_rank_at_5(target, candidates)
-        totals[partition] += score
+        score = reciprocal_rank_at_5(target, [row[column] for column in CANDIDATE_COLUMNS])
+        buckets = [overall[partition]]
         if pools:
-            bucket = by_pool[partition][pools[key[0]]]
-            bucket["n_queries"] += 1
-            bucket["total"] += score
-    for partition, count in counts.items():
-        if count == 0:
-            raise ValueError(f"predictions: no matching queries in {partition!r}")
-    report = {
-        partition: {
-            "n_queries": count, "n_no_match": no_match[partition],
-            "mrr_at_5": totals[partition] / count,
+            buckets.append(by_pool[partition][pools[key[0]]])
+        for counts in buckets:
+            counts["n_labelled"] += 1
+            counts["n_no_match" if target is None else "n_matching"] += 1
+            counts["total"] += score
+
+    def summarize(counts):
+        labelled = counts["n_labelled"]
+        matching = counts["n_matching"]
+        total = counts["total"]
+        return {
+            "n_labelled": labelled, "n_matching": matching, "n_no_match": counts["n_no_match"],
+            "mrr_at_5": total / labelled if labelled else None,
+            "mrr_at_5_matching_only": total / matching if matching else None,
         }
-        for partition, count in counts.items()
-    }
-    if pools:
-        for partition, buckets in by_pool.items():
-            for bucket in buckets.values():
-                total = bucket.pop("total")
-                count = bucket["n_queries"]
-                bucket["mrr_at_5"] = total / count if count else None
-            report[partition]["by_label_pool"] = buckets
+
+    report = {}
+    for partition, counts in overall.items():
+        if not counts["n_labelled"]:
+            raise ValueError(f"predictions: no labelled queries in {partition!r}")
+        report[partition] = summarize(counts)
+        if pools:
+            report[partition]["by_label_pool"] = {
+                pool: summarize(counts) for pool, counts in by_pool[partition].items()
+            }
     return report
 
 
@@ -113,6 +112,7 @@ def evaluation_report(predictions, labels, splits=None):
     else:
         prediction_hashes = {"predictions_sha256": digest(predictions)}
     return {
+        "metric_version": METRIC_VERSION,
         **evaluate_predictions(predictions, labels, splits),
         "inputs": {
             **prediction_hashes,

@@ -47,9 +47,9 @@ assignment. E2 fits the TF-IDF vocabulary and IDF on BibTeX and reference
 titles from train publications and uses that index for valid and test.
 Before metrics, inner join predictions to labeled keys using
 `(arxiv_id, citation_key, partition)`. A null target on a labeled key is a
-confirmed no-match, whereas an absent key is unlabeled. MRR@5 includes only
-matching labels with a non-null target and reports excluded no-match labels
-as `n_no_match`. Keep all BibTeX entries of split publications in the
+confirmed no-match, whereas an absent key is unlabeled. All labelled entries
+count toward official MRR@5, with no-match entries contributing zero.
+Keep all BibTeX entries of split publications in the
 nine-column predictions schema.
 
 The internal `groundtruth.parquet` is not a seventh official HF table. The
@@ -136,13 +136,14 @@ python -m matching.metrics `
 ```
 
 Evaluation checks the partition of every prediction against the split.
-The report gives MRR@5 and the number of matching queries independently for
-`valid` and `test`. Each matching query whose target is absent from the top
-five contributes zero. The report counts labelled no-match entries separately
-and excludes them and unlabelled entries from the denominator. A partition
-with no matching queries has no MRR@5 and the command fails.
-The `by_label_pool` section gives manual and auto query counts, no-match
-counts, and MRR@5. A pool with zero matching queries has a null score.
+The report gives MRR@5 and counts of labelled, matching, and no-match queries
+for `valid` and `test`. A target absent from the top five contributes zero.
+The secondary metric `mrr_at_5_matching_only` uses just labelled queries with
+a matching reference. Both scores exclude unlabelled entries. The
+`by_label_pool` section reports both metrics for the manual and auto pools.
+An empty pool has a null score. A pool with only no-match labels has official
+MRR@5 of zero and a null matching-only score. A partition with zero labelled
+entries is rejected.
 
 Stage the publishable Parquet shards and the [Dataset Card](huggingface/README.md)
 in a new output directory:
@@ -172,14 +173,16 @@ the group prediction shards and the same frozen E1 labels, split, BibTeX, and
 references.
 
 Each member extracts the six tables for their assigned publications from
-the validated group package. Use the `papers.parquet` from that member's
-approved M1 snapshot. All six tables are filtered by the citing
+the validated group package. Supply the member ID and the `papers.parquet`
+from that member's approved M1 snapshot. The command checks both the exact ID
+set from the frozen E1 publication provenance and the M1 file checksum
+against `config/matching-e3-package.json`. All six tables are filtered by the citing
 `arxiv_id`, so the referenced paper IDs may extend beyond the member's
 range. The card identifies the reported MRR@5 as group-wide.
 
 ```powershell
 python -m matching.upload_hf extract-member `
-  --group-dir "$run/hf_dataset" --member-papers "path/to/member/M1/papers.parquet" `
+  --group-dir "$run/hf_dataset" --member Tan --member-papers "path/to/member/M1/papers.parquet" `
   --dataset-dir "$run/hf_member"
 ```
 

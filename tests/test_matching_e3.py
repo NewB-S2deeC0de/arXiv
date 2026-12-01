@@ -90,16 +90,17 @@ def test_reciprocal_rank(target, candidates, score):
 
 
 def test_no_match_has_no_reciprocal_rank():
-    with pytest.raises(ValueError, match="requires a matching ground truth"):
-        reciprocal_rank_at_5(None, [None] * 5)
+    assert reciprocal_rank_at_5(None, [None] * 5) == 0
 
 
 def test_build_evaluate_and_stage(inputs, tmp_path):
     assert build(inputs) == 4
     assert pq.read_schema(inputs["output"]).equals(PREDICTIONS_SCHEMA)
     assert evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"]) == {
-        "valid": {"n_queries": 1, "n_no_match": 0, "mrr_at_5": 1.0},
-        "test": {"n_queries": 1, "n_no_match": 1, "mrr_at_5": 0.5},
+        "valid": {"n_labelled": 1, "n_matching": 1, "n_no_match": 0,
+                  "mrr_at_5": 1.0, "mrr_at_5_matching_only": 1.0},
+        "test": {"n_labelled": 2, "n_matching": 1, "n_no_match": 1,
+                 "mrr_at_5": 0.25, "mrr_at_5_matching_only": 0.5},
     }
     destination = tmp_path / "dataset"
     stage_dataset(destination, *(inputs[key] for key in (
@@ -157,7 +158,8 @@ def test_model_output_excludes_unlabelled_entries_from_mrr(inputs, tmp_path):
     )), raw, model_output=True) == 4
     assert pq.read_schema(inputs["output"]).equals(PREDICTIONS_SCHEMA)
     assert evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])["test"] == {
-        "n_queries": 1, "n_no_match": 0, "mrr_at_5": 0.5,
+        "n_labelled": 1, "n_matching": 1, "n_no_match": 0,
+        "mrr_at_5": 0.5, "mrr_at_5_matching_only": 0.5,
     }
 
 
@@ -170,13 +172,38 @@ def test_evaluation_rejects_wrong_split(inputs):
         evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])
 
 
-def test_evaluation_rejects_partition_without_matching_queries(inputs):
+def test_evaluation_scores_partition_with_only_no_match_labels(inputs):
     labels = pq.read_table(inputs["labels"]).to_pylist()
     labels[2]["groundtruth_arxiv_id"] = None
     write_rows(inputs["labels"], labels)
     build(inputs)
-    with pytest.raises(ValueError, match="no matching queries in 'test'"):
-        evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])
+    assert evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])["test"] == {
+        "n_labelled": 2, "n_matching": 0, "n_no_match": 2,
+        "mrr_at_5": 0.0, "mrr_at_5_matching_only": None,
+    }
+
+
+def test_pool_scores_are_weighted_by_all_labelled_entries(inputs):
+    build(inputs)
+    splits = pq.read_table(inputs["splits"]).to_pylist()
+    for row in splits:
+        row["label_pool"] = "manual" if row["partition"] == "test" else "auto"
+    extra = {"arxiv_id": "2410.99999", "partition": "test", "label_pool": "auto"}
+    write_rows(inputs["splits"], [*splits, extra])
+    labels = pq.read_table(inputs["labels"]).to_pylist()
+    predictions = pq.read_table(inputs["output"]).to_pylist()
+    valid = next(row for row in predictions if row["partition"] == "valid")
+    valid_label = next(row for row in labels if row["arxiv_id"] == valid["arxiv_id"])
+    write_rows(inputs["labels"], [*labels, {**valid_label, "arxiv_id": extra["arxiv_id"]}])
+    write_rows(inputs["output"], [
+        *predictions, {**valid, "arxiv_id": extra["arxiv_id"], "partition": "test"},
+    ], PREDICTIONS_SCHEMA)
+    test = evaluate_predictions(inputs["output"], inputs["labels"], inputs["splits"])["test"]
+    assert test["n_labelled"] == 3
+    assert test["mrr_at_5"] == 0.5
+    assert test["mrr_at_5_matching_only"] == 0.75
+    assert test["by_label_pool"]["manual"]["mrr_at_5"] == 0.25
+    assert test["by_label_pool"]["auto"]["mrr_at_5"] == 1.0
 
 
 def test_four_column_handoff_without_separate_split(inputs, tmp_path):
@@ -187,7 +214,7 @@ def test_four_column_handoff_without_separate_split(inputs, tmp_path):
     write_rows(inputs["labels"], labels)
     inputs["splits"] = None
     assert build(inputs) == 4
-    assert evaluate_predictions(inputs["output"], inputs["labels"])["test"]["n_queries"] == 1
+    assert evaluate_predictions(inputs["output"], inputs["labels"])["test"]["n_labelled"] == 2
     stage_dataset(tmp_path / "dataset", inputs["m1"], inputs["m2"], inputs["output"],
                   None, inputs["labels"], DEFAULT_CARD)
     labels[-1]["partition"] = "train"
@@ -352,8 +379,10 @@ def test_real_model_output_round_trip(inputs, tmp_path):
     test_match = next(row for row in rows if row["partition"] == "test" and row["citation_key"] == "shared")
     rank = [test_match[col] for col in CANDIDATE_COLUMNS].index(test_match["groundtruth_arxiv_id"]) + 1
     assert report == {
-        "valid": {"n_queries": 1, "n_no_match": 0, "mrr_at_5": 1.0},
-        "test": {"n_queries": 1, "n_no_match": 1, "mrr_at_5": 1 / rank},
+        "valid": {"n_labelled": 1, "n_matching": 1, "n_no_match": 0,
+                  "mrr_at_5": 1.0, "mrr_at_5_matching_only": 1.0},
+        "test": {"n_labelled": 2, "n_matching": 1, "n_no_match": 1,
+                 "mrr_at_5": 1 / (2 * rank), "mrr_at_5_matching_only": 1 / rank},
     }
 
     destination = tmp_path / "dataset"
@@ -373,6 +402,7 @@ def test_real_model_output_round_trip(inputs, tmp_path):
 
 def test_release_round_trip_and_rejects_mismatched_inputs(inputs, tmp_path, monkeypatch):
     import matching.release as release
+    import matching.upload_hf as upload
     from matching.model import run
 
     root = tmp_path / "release"
@@ -423,6 +453,16 @@ def test_release_round_trip_and_rejects_mismatched_inputs(inputs, tmp_path, monk
                                          "hierarchy.parquet")}},
     }))
 
+    group_ids = pq.read_table(sources["papers"], columns=["arxiv_id"])["arxiv_id"].to_pylist()
+    ids_hash = release.publication_ids_digest(group_ids)
+    (config / "matching-e3-package.json").write_text(json.dumps({
+        "schema_version": 1, "e1_manifest_sha256": e1_hash,
+        "labels_sha256": digest(labels), "split_sha256": digest(splits),
+        "group_publication_ids_sha256": ids_hash,
+        "members": {"fixture": {"publication_count": len(group_ids), "publication_ids_sha256": ids_hash,
+                                "papers_sha256": digest(sources["papers"])}},
+    }))
+
     train_args = dict(bibtex_path=inputs["bibtex"], references_path=inputs["references"],
                       groundtruth_path=labels, splits_path=splits, output_dir=tmp_path / "training",
                       release_root=root)
@@ -442,7 +482,8 @@ def test_release_round_trip_and_rejects_mismatched_inputs(inputs, tmp_path, monk
     assert report["test"]["by_label_pool"]["manual"]["n_no_match"] == 1
     assert report["test"]["by_label_pool"]["manual"]["mrr_at_5"] == report["test"]["mrr_at_5"]
     assert report["test"]["by_label_pool"]["auto"] == {
-        "n_queries": 0, "n_no_match": 0, "mrr_at_5": None,
+        "n_labelled": 0, "n_matching": 0, "n_no_match": 0,
+        "mrr_at_5": None, "mrr_at_5_matching_only": None,
     }
     from matching.metrics import main as metrics_main
 
@@ -481,6 +522,91 @@ def test_release_round_trip_and_rejects_mismatched_inputs(inputs, tmp_path, monk
     assert manifest["mode"] == "release"
     assert manifest["prediction_receipt"]["training"]["predictions_raw_sha256"] == digest(raw)
     assert manifest["evaluation"] == report
+    member = tmp_path / "member"
+    wrong_papers = write_rows(tmp_path / "wrong.parquet", [{"arxiv_id": group_ids[0]}])
+    with pytest.raises(ValueError, match="approved assignment"):
+        extract_member_dataset(destination, wrong_papers, member, member="fixture")
+    write_rows(wrong_papers, [{"arxiv_id": paper} for paper in group_ids])
+    with pytest.raises(ValueError, match="approved assignment"):
+        extract_member_dataset(destination, wrong_papers, member, member="fixture")
+    with pytest.raises(ValueError, match="approved assignment"):
+        extract_member_dataset(destination, papers, member, member="unknown")
+    extract_member_dataset(destination, papers, member, member="fixture")
+    child = release.read_json(member / "package_manifest.json")
+    assert child["scope"]["group_manifest_sha256"] == digest(destination / "package_manifest.json")
+    assert child["row_counts"] == manifest["row_counts"]
+    with pytest.raises(ValueError, match="requires a group package"):
+        extract_member_dataset(member, papers, tmp_path / "nested", member="fixture")
+
+    uploaded = []
+    monkeypatch.setattr(upload, "_upload_verified", lambda directory, repo, manifest: uploaded.append(manifest))
+    upload_dataset(destination, "fixture/group")
+    upload_dataset(member, "fixture/member")
+    assert uploaded == [manifest, child]
+    for key, value in (
+        ("release", {}),
+        ("prediction_receipt", {}),
+        ("row_counts", {**manifest["row_counts"], "papers": 1}),
+        ("scope", {"kind": "member"}),
+        ("evaluation", {**report, "valid": {**report["valid"], "mrr_at_5": 0.0}}),
+    ):
+        release.write_receipt(destination / "package_manifest.json", {**manifest, key: value})
+        with pytest.raises(ValueError):
+            upload_dataset(destination, "fixture/invalid")
+    assert uploaded == [manifest, child]
+
+
+def test_development_package_cannot_be_relabelled_for_upload(inputs, tmp_path, monkeypatch):
+    import matching.upload_hf as upload
+
+    build(inputs)
+    group = tmp_path / "group"
+    stage_dataset(group, *(inputs[key] for key in
+                  ("m1", "m2", "output", "splits", "labels")), DEFAULT_CARD)
+    path = group / "package_manifest.json"
+    manifest = json.loads(path.read_text())
+    path.write_text(json.dumps({**manifest, "mode": "release"}))
+    monkeypatch.setattr(upload, "_upload_verified", lambda *args: pytest.fail("upload was invoked"))
+    with pytest.raises(ValueError, match="approved release pins"):
+        upload_dataset(group, "fixture/dev")
+
+
+def test_extraction_reads_only_verified_snapshot(inputs, tmp_path, monkeypatch):
+    import matching.upload_hf as upload
+
+    build(inputs)
+    group = tmp_path / "group"
+    stage_dataset(group, *(inputs[key] for key in
+                  ("m1", "m2", "output", "splits", "labels")), DEFAULT_CARD)
+    member_papers = write_rows(tmp_path / "member.parquet", [{"arxiv_id": "2410.00003"}])
+    member_hash = digest(member_papers)
+    verify = upload._verified_package
+    source_shard = next((group / "data/predictions").glob("*.parquet"))
+    source_card = group / "README.md"
+
+    def mutate_originals(snapshot):
+        result = verify(snapshot)
+        table = pq.read_table(source_shard)
+        rows = table.to_pylist()
+        row = next(row for row in rows if row["partition"] == "test" and row["groundtruth_arxiv_id"])
+        row["cand_1"], row["cand_2"] = row["cand_2"], row["cand_1"]
+        write_rows(source_shard, rows, table.schema)
+        source_card.write_text("changed original card")
+        write_rows(member_papers, [{"arxiv_id": "2410.00001"}])
+        return result
+
+    monkeypatch.setattr(upload, "_verified_package", mutate_originals)
+    destination = tmp_path / "member"
+    extract_member_dataset(group, member_papers, destination)
+    _, manifest = verify(destination)
+    assert manifest["scope"]["member_papers_sha256"] == member_hash
+    rows = pq.read_table(destination / "data/predictions").to_pylist()
+    assert all(row["arxiv_id"] == "2410.00003" for row in rows)
+    matched = next(row for row in rows if row["groundtruth_arxiv_id"])
+    assert matched["cand_2"] == matched["groundtruth_arxiv_id"]
+    with pytest.raises(ValueError, match="Dataset Card"):
+        extract_member_dataset(group, member_papers, tmp_path / "corrupt")
+    assert not (tmp_path / "corrupt").exists()
 
 
 def test_metrics_cli_rejects_invalid_top_five(inputs, tmp_path, monkeypatch):

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import re
 import sqlite3
 from contextlib import closing
@@ -17,14 +18,16 @@ from crawler.export import PAPER_SCHEMA, REFERENCE_SCHEMA
 from crawler.storage import digest
 from parser.contract import BIBTEX_SCHEMA, ELEMENTS_SCHEMA, HIERARCHY_SCHEMA
 
-from .metrics import evaluation_report
-from .release import (TABLE_GROUPS, add_run_mode, read_json, receipt_path, snapshot,
-                      verify_prediction_receipt, verify_release)
+from .metrics import METRIC_VERSION, evaluation_report
+from .release import (TABLE_GROUPS, add_run_mode, is_hex_digest, package_release_pins,
+                      publication_ids_digest, read_json, receipt_path, snapshot,
+                      verify_prediction_lineage, verify_prediction_receipt, verify_release)
 from .validate_predictions import PREDICTIONS_SCHEMA, validate_predictions
 
 
 DEFAULT_CARD = Path(__file__).resolve().parents[2] / "docs" / "huggingface" / "README.md"
 PACKAGE_MANIFEST = "package_manifest.json"
+PROVENANCE_HEADING = "\n\n## Evaluation provenance\n\n"
 ARXIV_ID = re.compile(r"(?:[0-9]{2}(?:0[1-9]|1[0-2])\.[0-9]{4,5}|[a-zA-Z][a-zA-Z0-9_.-]*/[0-9]{2}(?:0[1-9]|1[0-2])[0-9]{3})")
 PUBLISHED_PAPER_SCHEMA = pa.schema([
     field for field in PAPER_SCHEMA if field.name not in {"venue_source", "discovery_status"}
@@ -83,14 +86,14 @@ def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels
         splits = snapshot(splits, input_dir / "splits.parquet") if splits is not None else None
         if not pq.read_schema(sources["predictions"]).equals(PREDICTIONS_SCHEMA):
             raise ValueError("predictions: expected the final M3 schema")
-        provenance = {"mode": "development"}
+        provenance = {"schema_version": 1, "mode": "development", "scope": {"kind": "group"}}
         if release_root is not None:
             release = verify_release(release_root, labels=labels, splits=splits,
                                      **{name: sources[name] for name in TABLE_GROUPS})
             lineage = verify_prediction_receipt(
                 read_json(receipt_path(predictions)), sources["predictions"], release,
             )
-            provenance = {"mode": "release", "release": release, "prediction_receipt": lineage}
+            provenance.update(mode="release", release=release, prediction_receipt=lineage)
         evaluation = evaluation_report(sources["predictions"], labels, splits)
         source_hashes = {name: digest(sources[name]) for name in TABLE_GROUPS}
         if mrr_report is not None and read_json(mrr_report) != evaluation:
@@ -102,10 +105,7 @@ def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels
             _write_shards(sources[name], staged / "data" / name, schema, shard_rows)
         provenance.update(evaluation=evaluation, corpus_sha256=source_hashes)
         card_text = card.read_text(encoding="utf-8-sig").rstrip()
-        (staged / "README.md").write_text(
-            card_text + "\n\n## Evaluation provenance\n\n```json\n"
-            + json.dumps(provenance, indent=2) + "\n```\n", encoding="utf-8",
-        )
+        (staged / "README.md").write_text(card_text + "\n", encoding="utf-8")
         shards = _check_package(staged)
         counts = {
             name: sum(pq.ParquetFile(path).metadata.num_rows for path in paths)
@@ -116,10 +116,9 @@ def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels
         _check_relations(shards, Path(work) / "integrity.sqlite")
         data = staged / "data"
         validate_predictions(data / "predictions", splits, data / "bibtex", data / "references", labels)
-        manifest = {
-            **provenance, "row_counts": counts, "checksums": _package_checksums(staged, shards),
-        }
-        (staged / PACKAGE_MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        manifest = _write_package_manifest(staged, shards, card_text, {**provenance, "row_counts": counts})
+        if release_root is not None:
+            _verify_release_package(staged, shards, manifest)
         staged.rename(destination)
 
 
@@ -215,35 +214,155 @@ def _package_checksums(directory, shards):
     return {path.relative_to(directory).as_posix(): digest(path) for path in paths}
 
 
+def _provenance_block(manifest):
+    payload = {**manifest, "checksums": {
+        name: value for name, value in manifest["checksums"].items() if name != "README.md"
+    }}
+    return PROVENANCE_HEADING + "```json\n" + json.dumps(payload, indent=2, sort_keys=True) + "\n```\n"
+
+
+def _write_package_manifest(directory, shards, card, provenance):
+    manifest = {**provenance, "checksums": _package_checksums(directory, shards)}
+    card_path = directory / "README.md"
+    card_path.write_text(card.rstrip() + _provenance_block(manifest), encoding="utf-8")
+    manifest["checksums"]["README.md"] = digest(card_path)
+    (directory / PACKAGE_MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return manifest
+
+
+def _paper_ids(paths):
+    column = pq.read_table(paths, columns=["arxiv_id"])["arxiv_id"].cast(pa.string())
+    if not len(column) or column.null_count or pc.count_distinct(column).as_py() != len(column):
+        raise ValueError("Papers must contain unique, non-null publication IDs")
+    return column
+
+
+def _check_evaluation(evaluation):
+    for part in ("valid", "test"):
+        summary = evaluation.get(part)
+        pools = summary.get("by_label_pool") if isinstance(summary, dict) else None
+        if not isinstance(pools, dict) or pools.keys() != {"manual", "auto"}:
+            raise ValueError("Package evaluation is missing the label-pool breakdown")
+        totals = {}
+        for name, bucket in {"overall": summary, **pools}.items():
+            fields = ("n_labelled", "n_matching", "n_no_match")
+            if not isinstance(bucket, dict) or any(type(bucket.get(key)) is not int or bucket[key] < 0
+                                                   for key in fields):
+                raise ValueError("Invalid package evaluation counts")
+            labelled, matching, no_match = (bucket[key] for key in fields)
+            score = bucket.get("mrr_at_5")
+            diagnostic = bucket.get("mrr_at_5_matching_only")
+            if (labelled != matching + no_match or (name == "overall" and not labelled)
+                    or (labelled and (type(score) not in (int, float) or not 0 <= score <= 1))
+                    or (not labelled and score is not None)
+                    or (matching and (type(diagnostic) not in (int, float) or not 0 <= diagnostic <= 1))
+                    or (not matching and diagnostic is not None)
+                    or not math.isclose((score or 0) * labelled, (diagnostic or 0) * matching)):
+                raise ValueError("Invalid package evaluation scores or denominators")
+            totals[name] = (score or 0) * labelled
+        if (any(summary[key] != sum(bucket[key] for bucket in pools.values()) for key in fields)
+                or not math.isclose(totals["overall"], totals["manual"] + totals["auto"])):
+            raise ValueError("Package evaluation pools do not add up to the overall score")
+
+
+def _verify_release_package(directory, shards, manifest):
+    release, tables, pins = package_release_pins()
+    if manifest.get("schema_version") != 1 or manifest.get("release") != release:
+        raise ValueError("Package does not match the approved release pins")
+    if manifest.get("corpus_sha256") != {name: tables[name]["sha256"] for name in TABLE_GROUPS}:
+        raise ValueError("Package corpus checksums do not match the approved release")
+    receipt = manifest.get("prediction_receipt")
+    verify_prediction_lineage(receipt, release)
+    evaluation = manifest.get("evaluation")
+    if (not isinstance(evaluation, dict) or evaluation.get("metric_version") != METRIC_VERSION
+            or evaluation.get("inputs") != {
+                "predictions_sha256": receipt["predictions_sha256"],
+                "labels_sha256": release["inputs_sha256"]["labels"],
+                "split": "publication_split", "split_sha256": release["inputs_sha256"]["splits"],
+            }):
+        raise ValueError("Package evaluation does not match the prediction receipt or metric version")
+    _check_evaluation(evaluation)
+    counts = {name: sum(pq.ParquetFile(path).metadata.num_rows for path in files)
+              for name, files in shards.items()}
+    if manifest.get("row_counts") != counts:
+        raise ValueError("Package row counts differ from shards")
+    ids = publication_ids_digest(_paper_ids(shards["papers"]).to_pylist())
+    training_counts = receipt["training"].get("counts", {})
+    prediction_count = training_counts.get("predictions") if isinstance(training_counts, dict) else None
+    if type(prediction_count) is not int or prediction_count < 0:
+        raise ValueError("Invalid training prediction count")
+    scope = manifest.get("scope")
+    if scope == {"kind": "group"}:
+        expected = {name: tables[name]["rows"] for name in TABLE_GROUPS}
+        expected["predictions"] = prediction_count
+        if counts != expected or ids != pins["group_publication_ids_sha256"]:
+            raise ValueError("Package does not cover the approved group corpus")
+    else:
+        if not isinstance(scope, dict) or not isinstance(scope.get("member"), str):
+            raise ValueError("Invalid official package scope")
+        member = pins["members"].get(scope["member"])
+        if (member is None or scope != {
+                "kind": "member", "member": scope["member"], "evaluation_scope": "group",
+                "member_papers_sha256": member["papers_sha256"],
+                "publication_count": member["publication_count"],
+                "publication_ids_sha256": member["publication_ids_sha256"],
+                "group_manifest_sha256": scope.get("group_manifest_sha256"),
+                } or not is_hex_digest(scope["group_manifest_sha256"])
+                or counts["papers"] != member["publication_count"] or ids != member["publication_ids_sha256"]
+                or counts["predictions"] > prediction_count
+                or any(counts[name] > tables[name]["rows"] for name in TABLE_GROUPS)):
+            raise ValueError("Package does not match its approved member assignment")
+    card = (directory / "README.md").read_text(encoding="utf-8")
+    if not card.endswith(_provenance_block(manifest)):
+        raise ValueError("Dataset Card provenance differs from the package manifest")
+
+
 def _verified_package(directory):
     shards = _check_package(directory)
     manifest_path = directory / PACKAGE_MANIFEST
     if not manifest_path.is_file():
         raise ValueError(f"{PACKAGE_MANIFEST} is missing. Stage the dataset before uploading.")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    checksums = _package_checksums(directory, shards)
-    if not isinstance(manifest, dict) or manifest.get("checksums") != checksums:
+    manifest = read_json(manifest_path)
+    if manifest.get("checksums") != _package_checksums(directory, shards):
         raise ValueError("Staged package files differ from the validated manifest")
+    if manifest.get("mode") == "release":
+        _verify_release_package(directory, shards, manifest)
     return shards, manifest
 
 
-def extract_member_dataset(directory, member_papers, destination):
-    """Filter a validated group package by the citing papers in one M1 snapshot."""
+def extract_member_dataset(directory, member_papers, destination, *, member=None):
+    """Filter a verified snapshot of the group package by citing publication."""
     if destination.exists():
         raise ValueError(f"Choose a new staging path: {destination} already exists")
-    shards, manifest = _verified_package(directory)
-    papers = pq.read_table(member_papers, columns=["arxiv_id"])["arxiv_id"]
-    if not len(papers) or papers.null_count or pc.count_distinct(papers).as_py() != len(papers):
-        raise ValueError("Member papers must contain unique, non-null publication IDs")
-    papers = papers.cast(pa.string())
-    group_papers = pq.read_table(shards["papers"], columns=["arxiv_id"])["arxiv_id"]
-    missing = papers.filter(pc.invert(pc.is_in(papers, value_set=group_papers)))
-    if len(missing):
-        raise ValueError(f"Member publications absent from the group package: {missing[:5].to_pylist()}")
-
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as work:
-        staged = Path(work) / "dataset"
+        work = Path(work)
+        group = snapshot(directory, work / "group")
+        member_source = snapshot(member_papers, work / "member.parquet")
+        shards, manifest = _verified_package(group)
+        if manifest.get("scope") != {"kind": "group"}:
+            raise ValueError("Extraction requires a group package")
+        papers = _paper_ids(member_source)
+        papers_hash = digest(member_source)
+        ids_hash = publication_ids_digest(papers.to_pylist())
+        scope = dict(kind="member", evaluation_scope="group", member_papers_sha256=papers_hash,
+                     publication_count=len(papers), publication_ids_sha256=ids_hash,
+                     group_manifest_sha256=digest(group / PACKAGE_MANIFEST))
+        if manifest.get("mode") == "release":
+            _, _, pins = package_release_pins()
+            expected = pins["members"].get(member)
+            if expected != dict(papers_sha256=papers_hash, publication_count=len(papers),
+                                publication_ids_sha256=ids_hash):
+                raise ValueError("Member papers do not match the approved assignment")
+            scope["member"] = member
+        elif member is not None:
+            raise ValueError("Official member extraction requires a release group package")
+        group_papers = _paper_ids(shards["papers"])
+        missing = papers.filter(pc.invert(pc.is_in(papers, value_set=group_papers)))
+        if len(missing):
+            raise ValueError(f"Member publications absent from the group package: {missing[:5].to_pylist()}")
+
+        staged = work / "dataset"
         counts = {}
         for name, paths in shards.items():
             table_dir = staged / "data" / name
@@ -259,39 +378,27 @@ def extract_member_dataset(directory, member_papers, destination):
                     index += 1
             if index == 0:
                 pq.write_table(SCHEMAS[name].empty_table(), table_dir / "part-00000.parquet")
-        scope = {
-            "member_papers_sha256": digest(member_papers),
-            "publication_count": len(papers),
-            "evaluation_scope": "group",
-        }
-        card = (directory / "README.md").read_text(encoding="utf-8")
-        (staged / "README.md").write_text(
-            card.rstrip() + "\n\n## Publication scope\n\n"
-            + f"This package contains {len(papers):,} publications from one member's M1 snapshot. "
-            + "The evaluation above was computed over the full group validation and test sets.\n",
-            encoding="utf-8",
-        )
+        card = (group / "README.md").read_text(encoding="utf-8").rsplit(PROVENANCE_HEADING, 1)[0]
+        card += ("\n\n## Publication scope\n\n"
+                 + f"This package contains {len(papers):,} publications from one member's M1 snapshot. "
+                 "The reported evaluation covers the full group. Reproducing it requires all group predictions.")
+        (staged / "README.md").write_text(card + "\n", encoding="utf-8")
         member_shards = _check_package(staged)
-        member_manifest = {
-            **manifest, "scope": scope, "row_counts": counts,
-            "checksums": _package_checksums(staged, member_shards),
-        }
-        (staged / PACKAGE_MANIFEST).write_text(
-            json.dumps(member_manifest, indent=2) + "\n", encoding="utf-8",
-        )
+        provenance = {key: value for key, value in manifest.items() if key != "checksums"}
+        child = _write_package_manifest(staged, member_shards, card,
+                                        {**provenance, "scope": scope, "row_counts": counts})
+        if child["mode"] == "release":
+            _verify_release_package(staged, member_shards, child)
         staged.rename(destination)
 
 
 def upload_dataset(directory, repo_id):
-    _, manifest = _verified_package(directory)
-    if manifest.get("mode") != "release":
-        raise ValueError("Upload requires a package staged in release mode")
     with TemporaryDirectory(dir=Path(directory).resolve().parent) as work:
         staged = snapshot(directory, Path(work) / "dataset")
-        _, copied_manifest = _verified_package(staged)
-        if copied_manifest != manifest:
-            raise ValueError("Package manifest changed during upload preparation")
-        _upload_verified(staged, repo_id, copied_manifest)
+        _, manifest = _verified_package(staged)
+        if manifest.get("mode") != "release":
+            raise ValueError("Upload requires a package staged in release mode")
+        _upload_verified(staged, repo_id, manifest)
 
 
 def _upload_verified(directory, repo_id, manifest):
@@ -336,6 +443,7 @@ def main():
     add_run_mode(stage)
     extract = commands.add_parser("extract-member")
     extract.add_argument("--group-dir", type=Path, required=True)
+    extract.add_argument("--member", help="Approved member ID for release extraction")
     extract.add_argument("--member-papers", type=Path, required=True)
     extract.add_argument("--dataset-dir", type=Path, required=True)
     upload = commands.add_parser("upload")
@@ -349,7 +457,7 @@ def main():
                           mrr_report=args.mrr_report, release_root=args.release_root)
             print(args.dataset_dir)
         elif args.command == "extract-member":
-            extract_member_dataset(args.group_dir, args.member_papers, args.dataset_dir)
+            extract_member_dataset(args.group_dir, args.member_papers, args.dataset_dir, member=args.member)
             print(args.dataset_dir)
         else:
             upload_dataset(args.dataset_dir, args.repo_id)
