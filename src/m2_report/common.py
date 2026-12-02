@@ -79,7 +79,8 @@ def write_json(path, obj):
 
 
 def privacy(text):
-    patterns = [r'/(?:home|Users|content/drive)/', r'[A-Za-z]:\\',
+    """Text policy for controlled Markdown and individual JSON strings."""
+    patterns = [r'(?:^|[\s\"\'])/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+', r'[A-Za-z]:\\',
                 r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', r'gh[pousr]_[A-Za-z0-9]{20,}',
                 r'(?i)(?:api_key|access_token|authorization)\s*[=:]\s*["\x27]?[A-Za-z0-9_-]{12,}',
                 r'\b\d{4}\.\d{4,5}(?:v\d+)?\b']
@@ -123,3 +124,24 @@ def coverage(path, expected_ids, *, approved_partial=False):
     missing = sorted(expected_ids - result.keys())
     need(not missing or approved_partial, 'unapproved_partial_paper_scope')
     return result, missing
+
+
+def privacy_json(obj):
+    """Inspect keys/string values, preserving exact finite numeric metrics."""
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            need(isinstance(key, str), 'invalid_public_key')
+            privacy(key)
+            if key.lower() in ('api_key','access_token','authorization'): need(False,'private_content_in_public_output')
+            privacy_json(value)
+    elif isinstance(obj, list):
+        for value in obj: privacy_json(value)
+    elif isinstance(obj, str): privacy(obj)
+    elif type(obj) in (int, float): number(obj)
+    else: need(obj is None or type(obj) is bool, 'invalid_public_scalar')
+
+
+def privacy_file(path):
+    path = Path(path)
+    if path.suffix == '.json': privacy_json(strict_load(path, max_bytes=10_000_000))
+    else: privacy(path.read_text(encoding='utf8'))

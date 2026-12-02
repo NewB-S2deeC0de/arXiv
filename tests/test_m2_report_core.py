@@ -280,3 +280,100 @@ def test_row_group_budget_before_decode(specs):
     root=specs[0].parsed_root;rows,_=coverage(root/'coverage.csv',specs[0].ids)
     with pytest.raises(ReportError,match='row_group_decode_budget'):
         scan_tables(root,rows,root.parent/'budget.sqlite',row_group_bytes=1)
+
+@pytest.mark.parametrize('value',[2024.12345,1234.5678,2501.00001])
+def test_numeric_privacy_roundtrip(specs,tmp_path,value):
+    for spec in specs:
+        remake(spec.parsed_root,manifest_update=lambda m:m['timing'].update(elapsed_seconds=value))
+    result=run(specs)
+    # Exact, realistic 20,000-observation histogram; no rounding or downsampling.
+    result['distributions']['numeric_regression']={'histogram':[[value,20000]],'n':20000,'mean':value}
+    from m2_report.publish import seal
+    result['seal']=seal(result)
+    snapshot=publish(result,tmp_path/'snapshot')
+    public=handoff(snapshot,tmp_path/'public')
+    assert strict_load(public/'distributions.json')['numeric_regression']['mean']==value
+    assert len(list(public.rglob('*.json')))==11
+
+@pytest.mark.parametrize('obj',[{'2501.00001':'safe'},{'value':'2501.00001v2'},{'value':'/tmp/private'},{'value':'a@example.org'},{'value':'ghp_'+'x'*30},{'access_token':'x'*30}])
+def test_json_privacy_strings(obj):
+    from m2_report.common import privacy_json
+    with pytest.raises(ReportError):privacy_json(obj)
+
+@pytest.mark.parametrize('total',[1,3])
+def test_manifest_contradictory_total(specs,total):
+    remake(specs[0].parsed_root,manifest_update=lambda m:m.update(papers_total=total))
+    with pytest.raises(ReportError,match='manifest_total_mismatch'):run(specs)
+
+
+def test_policy_gate_before_scan(specs,monkeypatch):
+    remake(specs[0].parsed_root,manifest_update=lambda m:m['parser_policy'].update(policy_fingerprint='3'*64))
+    monkeypatch.setattr('m2_report.preflight.scan_tables',lambda *a,**k:pytest.fail('expensive scan reached'))
+    with pytest.raises(ReportError,match='range-0.*3333'):run(specs)
+
+
+def test_sparse_versions_are_not_historical_membership(specs):
+    root=specs[0].parsed_root
+    rows=pq.read_table(root/'hierarchy.parquet').to_pylist()
+    for row in rows:row['version']+=997
+    pq.write_table(pa.Table.from_pylist(rows,schema=SCHEMAS['hierarchy']),root/'hierarchy.parquet')
+    remake(root)
+    assert run(specs)['summary']['evidence']['version_key_membership']=='unavailable'
+
+
+def test_rename_fallback(specs,tmp_path,monkeypatch):
+    def reject(*args):raise OSError('FUSE rename unsupported')
+    monkeypatch.setattr(Path,'rename',reject)
+    snapshot=publish(run(specs),tmp_path/'snapshot')
+    verify_snapshot(snapshot)
+    handoff(snapshot,tmp_path/'public')
+
+
+def test_final_readback_mutation(specs,tmp_path,monkeypatch):
+    import m2_report.publish as module
+    original=module.atomic_new
+    def mutate(staged,destination):
+        original(staged,destination)
+        (destination/'summary.json').write_text('{}')
+    monkeypatch.setattr(module,'atomic_new',mutate)
+    with pytest.raises(ReportError,match='checksum'):publish(run(specs),tmp_path/'snapshot')
+    assert not (tmp_path/'snapshot').exists()
+
+
+def test_lineage_gate_before_scan(specs,tmp_path,monkeypatch):
+    pins=pins_for(specs,tmp_path/'pins.json')
+    remake(specs[0].parsed_root,manifest_update=lambda m:m.update(generated_at='changed'))
+    monkeypatch.setattr('m2_report.preflight.scan_tables',lambda *a,**k:pytest.fail('expensive scan reached'))
+    with pytest.raises(ReportError,match='downstream_lineage_mismatch'):
+        preflight(specs,production=False,frozen_confirmed=True,downstream_pins=pins)
+
+
+def test_not_read_only_m1_rejected(specs):
+    remake(specs[0].parsed_root,manifest_update=lambda m:m.update(read_only_m1=False))
+    with pytest.raises(ReportError,match='manifest_not_read_only_m1'):run(specs)
+
+
+def test_metadata_inspection_invalidated(specs):
+    rows=inventory(specs,production=False,inspect_manifests=True)
+    assert rows[0]['manifest']['fields']['papers_total']==2
+    remake(specs[0].parsed_root,manifest_update=lambda m:m.update(papers_total=3))
+    with pytest.raises(ReportError,match='manifest_total_mismatch'):run(specs)
+
+@pytest.mark.parametrize('bad',['2501.00001v2','/tmp/private','person@example.org','ghp_'+'x'*30])
+def test_publish_rejects_private_string(specs,tmp_path,bad):
+    from m2_report.publish import seal
+    result=run(specs);result['summary']['unsafe']=bad;result['seal']=seal(result)
+    with pytest.raises(ReportError,match='private_content'):publish(result,tmp_path/'snapshot')
+    assert not (tmp_path/'snapshot').exists()
+
+
+def test_handoff_final_mutation(specs,tmp_path,monkeypatch):
+    import m2_report.publish as module
+    snapshot=publish(run(specs),tmp_path/'snapshot')
+    original=module.atomic_new
+    def mutate(staged,destination):
+        original(staged,destination)
+        (destination/'summary.json').write_text('{}')
+    monkeypatch.setattr(module,'atomic_new',mutate)
+    with pytest.raises(ReportError,match='handoff_final_readback'):handoff(snapshot,tmp_path/'public')
+    assert not (tmp_path/'public').exists()

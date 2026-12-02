@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
-from .common import FILES, ReportError, need, privacy, receipt, sha, strict_load, write_json
+from .common import FILES, ReportError, need, privacy_file, receipt, sha, strict_load, write_json
 
 
 def public_paths(keys):
@@ -51,9 +51,20 @@ def atomic_new(staged, destination):
     # Reserve exclusively; rename can replace only this newly owned empty directory.
     destination.mkdir(exist_ok=False)
     try:
-        staged.rename(destination)
+        try:
+            staged.rename(destination)
+        except OSError:
+            # Drive FUSE may reject replacement of an exclusively reserved directory.
+            for source in sorted(staged.rglob('*'), key=lambda p: (p.name == 'complete.json', str(p))):
+                target = destination/source.relative_to(staged)
+                if source.is_dir(): target.mkdir(exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, target)
+        for source in staged.rglob('*') if staged.exists() else ():
+            if source.is_file(): need(sha(source)==sha(destination/source.relative_to(staged)), 'promotion_readback_mismatch')
     except BaseException:
-        destination.rmdir()  # Only our empty reservation; never remove preexisting output.
+        shutil.rmtree(destination)  # Exclusively created by this invocation.
         raise
 
 
@@ -75,7 +86,7 @@ def publish(result, destination):
             target=staged/'per_range'/key;target.mkdir(parents=True)
             for name,obj in values.items():write_json(target/f'{name}.json',obj)
         expected=public_paths(result['per_range'])|{'audit.json'}
-        for name in expected-{'audit.json'}:privacy((staged/name).read_text(encoding='utf8'))
+        for name in expected-{'audit.json'}:privacy_file(staged/name)
         checksums={name:sha(staged/name) for name in sorted(expected)}
         # Recheck content after writing staged outputs, before the success marker/rename.
         unchanged(result)
@@ -83,6 +94,11 @@ def publish(result, destination):
         verify_snapshot(staged)
         need(not destination.exists(),'output_race')
         atomic_new(staged,destination)
+        try:
+            verify_snapshot(destination)
+        except BaseException:
+            shutil.rmtree(destination)
+            raise
     return destination
 
 
@@ -102,10 +118,16 @@ def handoff(snapshot,destination,*,max_bytes=10_000_000):
         staged=Path(tmp)/'public';staged.mkdir()
         for name in sorted(names):
             need(sha(snapshot/name)==marker['checksums'][name],'snapshot_changed_during_handoff')
-            privacy((snapshot/name).read_text(encoding='utf8'))
+            privacy_file(snapshot/name)
             target=staged/name;target.parent.mkdir(parents=True,exist_ok=True)
             shutil.copyfile(snapshot/name,target)
             need(sha(target)==marker['checksums'][name],'handoff_readback_mismatch')
         need(not destination.exists(),'handoff_output_race')
         atomic_new(staged,destination)
+        try:
+            for name in names:
+                need(sha(destination/name)==marker['checksums'][name], 'handoff_final_readback_mismatch')
+        except BaseException:
+            shutil.rmtree(destination)
+            raise
     return destination
