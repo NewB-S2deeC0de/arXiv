@@ -104,3 +104,37 @@ Không có blocker triển khai local theo contract hỗ trợ. Các gap trên c
 Clean clone của `aad4126a7b06e416e0796dcccfded90571b5cfbb` có working tree sạch trước/sau kiểm thử; virtualenv thứ hai cài chỉ `requirements-m2-report.txt` từ đầu. Kết quả: **78 passed (29,83 s), exit 0**; regression mở rộng **504 passed, 608 subtests passed (33,39 s), exit 0**. Notebook outputs rỗng, mọi code cell compile và nbformat validate trong suite. Không có file parser/crawler/downstream đã track nào thay đổi so baseline; checksum/source-tree invariance trên synthetic inputs PASS.
 
 Commit bàn giao tài liệu chỉ thêm báo cáo này, không thay module/test/dependency đã kiểm chứng. Branch giữ local, không push/merge. Các artifact thật và repository báo cáo không bị thao tác trong task.
+
+## Review 7c2d001 — kết quả chỉnh sửa (02/12/2026)
+
+Phần trước là lịch sử triển khai ban đầu. Commit sửa implementation: **`bce88219af1769d3fcbb320807234e5229349dfe`**. Commit tài liệu/notebook tiếp theo pin chính SHA này; SHA HEAD cuối xem lịch sử branch. Không sửa parser/crawler/downstream/configs/artifacts freeze, không chạy production parser và không merge.
+
+- **P1-01:** JSON được load strict rồi duyệt keys/string values; numeric metrics giữ nguyên, kiểm finite/nonnegative riêng. Markdown dictionary dùng text policy riêng. Full publish/handoff giữ nguyên numeric lookalikes 2024.12345, 1234.5678, 2501.00001 và histogram 20.000 observations. Tests từ chối ID string/key, absolute path, email/token; handoff vẫn 12 file.
+- **P2-01:** tách pha metadata/hash/binding/coverage khỏi scan_tables. Policy signatures và exact downstream lineage kiểm trước bất kỳ decode/SQLite graph scan nào. Policy error chứa mapping range→fingerprint cụ thể; rationale lưu private cùng exact ranges/fingerprints, public provenance ghi scope. Cell 4 opt-in stream whitelist metadata/software/counts/bindings/missing fields; mặc định vẫn stat-only. Cell 5 luôn reread/hash, không tin metadata cache. Các checksum/binding bắt buộc vẫn giữ nguyên, audit không đọc.
+- **P2-02:** version_key_membership unavailable ở group và từng range. Kiểm graph chỉ chứng minh internal represented trees; sparse positive version labels hợp lệ, không dùng versions_total làm upper bound. Không có historical per-version receipt adapter hoặc bằng chứng exact keys trong task này; không tự tạo receipt hay suy root-only mapping.
+- **P2-03:** complete scope bắt buộc manifest total == processed == assigned, không limit. Approved partial hiển thị unresolved_selected_papers riêng; không bù zero. read_only_m1 khi có phải true; absent giữ null.
+- **P2-04:** Cell 1 pin exact SHA implementation trên; checkout độc lập. Cell 2 in Python, installed/loaded versions; sau pip install bắt buộc restart, phát hiện stale modules. CI matrix Python 3.12/3.14.7, push trigger cho branch và PR. Snapshot verify checksum tại final destination, handoff final hashes so marker; rename fallback dùng exclusively reserved directory, complete marker cuối, cleanup chỉ output của invocation. Tests cover fallback, existing target, final snapshot/handoff mutation và partial failures.
+
+### Lệnh và kết quả local sau sửa
+
+Virtualenv mới `/tmp/m2-review-clean-venv`, không system-site-packages; install network cần sandbox escalation, thành công exit 0. Môi trường Python **3.14.7**, PyArrow **23.0.1**, ijson **3.4.0.post0/yajl2_c**, pytest **9.0.2**, SQLite **3.53.2**.
+
+```text
+python -m venv /tmp/m2-review-clean-venv
+/tmp/m2-review-clean-venv/bin/python -m pip install -r requirements-m2-report.txt
+PYTHONPATH=src /tmp/m2-review-clean-venv/bin/python -m pytest tests/test_m2_report_*.py -q -s
+# 101 passed in 33.61s; exit 0
+PYTHONPATH=src /tmp/m2-report-clean-venv/bin/python -m pytest tests/test_parser_*.py tests/test_a1_gather.py tests/test_a2_*.py tests/test_a3_*.py tests/test_b1_*.py tests/test_b2_*.py tests/test_b3_*.py tests/test_b_publication.py -q
+# 504 passed, 608 subtests passed in 34.09s; exit 0
+/tmp/m2-review-clean-venv/bin/python -m compileall -q src/m2_report
+# exit 0
+# Notebook nbformat validation, empty outputs and code-cell compilation in suite; PASS.
+git diff --check
+# exit 0
+```
+
+### Chưa nghiệm thu production
+
+Không có phiên Colab/Drive được kết nối trong task này: chưa chạy lightweight Cells 1–4 trên Drive, chưa chứng minh FUSE bằng tiny disposable synthetic output, chưa preflight/publish bốn range thật. Sau review, người vận hành kiểm tiny Drive publish/handoff ngoài frozen paths, rồi Cell 4 metadata/policy/binding; dừng để review trước expensive Cell 5, và dừng review kết quả trước Cell 7. Không blanket approve policy, không sửa manifest để vượt gate. Python 3.12 compatibility phải dựa CI smoke, không được gọi là actual Colab acceptance. QC, audit-dependent metrics, E2/E3 execution receipts, historical performance scope và M1 drift gaps vẫn giữ nguyên.
+
+Remote PR/CI được theo dõi sau push; kết quả thực tế và URL được bàn giao trong phản hồi cuối, không suy PASS từ workflow definition. Không merge hoặc viết M2 book.
