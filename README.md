@@ -402,6 +402,27 @@ C3 có thể gọi `standardize_publication` sau A1/A2/A3 để chuẩn hóa câ
 bibliography theo version, hợp nhất reference và remap citation trước C2.
 Xem [API và quy tắc tích hợp](docs/b-local-workflow-api.md).
 
+## Milestone 3 · Quy trình nộp dataset theo thành viên
+
+Quy trình chính thức là **handoff E1 → train/evaluate chung → package nhóm
+trung gian → tách theo thành viên → tạo card cá nhân → upload**.
+
+`matching.upload_hf stage` mặc định chỉ xuất sáu bảng và package manifest;
+không yêu cầu `CARD_BODY`, không tạo README và không cho upload package trung
+gian. `extract-member` lọc theo tập publication trong snapshot `papers` đã
+pin, tự tạo README với thành viên, số publication, min/max ID và số dòng thực
+tế của sáu bảng, rồi mới chốt checksum. Metrics trong card được ghi rõ là của
+nhóm. Không cần train lại chỉ vì cập nhật cách đóng gói hoặc tạo card.
+
+Chỉ khi muốn công bố dataset chung mới truyền `stage --card <README.md>`.
+Các package nhóm cũ có README vẫn được hỗ trợ khi tách thành viên.
+
+Notebook Colab: [M3 release pipeline](notebooks/m3_pipeline_colab.ipynb).
+Hướng dẫn CLI và các kiểm tra SHA256: [M3 E3](docs/matching-e3.md).
+Notebook gọi source từ commit của repo đã lưu cho run, không upload đè
+`upload_hf.py` trong Colab. Source mới phải được commit/push trước khi các máy
+khác hoặc Colab có thể tải nó từ GitHub.
+
 ## Milestone 3 · E2 Feature Engineering & LightGBM Matching
 
 Code nằm ở `src/matching/features.py` và `src/matching/model.py`. Cài đặt lại

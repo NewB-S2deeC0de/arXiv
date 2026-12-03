@@ -333,6 +333,12 @@ def test_extract_member_uses_citing_publication_across_all_tables(inputs, tmp_pa
     extract_member_dataset(group, member_papers, member)
     manifest = json.loads((member / "package_manifest.json").read_text())
     assert manifest["scope"]["evaluation_scope"] == "group"
+    member_card = (member / "README.md").read_text(encoding="utf-8")
+    assert "**1 citing publications**" in member_card
+    assert f"`{test_paper}`" in member_card
+    assert "No member-specific MRR is claimed" in member_card
+    assert "| papers | 1 |" in member_card
+    assert manifest["checksums"]["README.md"] == digest(member / "README.md")
     assert manifest["evaluation"] == evaluation_report(inputs["output"], inputs["labels"], inputs["splits"])
     for name, schema in SCHEMAS.items():
         source = pq.read_table(group / "data" / name)
@@ -344,6 +350,34 @@ def test_extract_member_uses_citing_publication_across_all_tables(inputs, tmp_pa
     missing = write_rows(tmp_path / "missing.parquet", [{"arxiv_id": "2410.99998"}])
     with pytest.raises(ValueError, match="absent from the group package"):
         extract_member_dataset(group, missing, tmp_path / "missing")
+
+
+def test_stage_cli_defaults_to_member_extraction(inputs, tmp_path, monkeypatch):
+    from matching.upload_hf import main, _verified_package
+
+    build(inputs)
+    destination = tmp_path / "group-intermediate"
+    monkeypatch.setattr("sys.argv", [
+        "upload_hf", "stage", "--dev", "--dataset-dir", str(destination),
+        "--m1-export", str(inputs["m1"]), "--m2-output", str(inputs["m2"]),
+        "--predictions", str(inputs["output"]), "--labels", str(inputs["labels"]),
+        "--splits", str(inputs["splits"]),
+    ])
+    main()
+    _, manifest = _verified_package(destination)
+    assert manifest["package_kind"] == "intermediate_group"
+    assert "README.md" not in manifest["checksums"]
+    assert not (destination / "README.md").exists()
+    shard = next((destination / "data" / "predictions").glob("*.parquet"))
+    shard.write_bytes(shard.read_bytes() + b"tampered")
+    with pytest.raises((ValueError, OSError)):
+        _verified_package(destination)
+
+
+def test_intermediate_rejects_card_argument(inputs, tmp_path):
+    with pytest.raises(ValueError, match="does not accept"):
+        stage_dataset(tmp_path / "bad", inputs["m1"], inputs["m2"], inputs["output"],
+                      inputs["splits"], inputs["labels"], DEFAULT_CARD, intermediate=True)
 
 
 def test_real_model_output_round_trip(inputs, tmp_path):
@@ -522,6 +556,19 @@ def test_release_round_trip_and_rejects_mismatched_inputs(inputs, tmp_path, monk
     assert manifest["mode"] == "release"
     assert manifest["prediction_receipt"]["training"]["predictions_raw_sha256"] == digest(raw)
     assert manifest["evaluation"] == report
+    intermediate_dir = tmp_path / "intermediate-group"
+    stage_dataset(intermediate_dir, *stage_args[:-1], release_root=root,
+                  mrr_report=report_path)
+    assert not (intermediate_dir / "README.md").exists()
+    with pytest.raises(ValueError, match="Extract a member package"):
+        upload_dataset(intermediate_dir, "fixture/intermediate")
+    intermediate_member = tmp_path / "from-intermediate"
+    extract_member_dataset(intermediate_dir, papers, intermediate_member, member="fixture")
+    extracted = release.read_json(intermediate_member / "package_manifest.json")
+    assert "package_kind" not in extracted
+    assert extracted["checksums"]["README.md"] == digest(intermediate_member / "README.md")
+    assert extracted["evaluation"] == report
+    assert "No member-specific MRR is claimed" in (intermediate_member / "README.md").read_text()
     member = tmp_path / "member"
     wrong_papers = write_rows(tmp_path / "wrong.parquet", [{"arxiv_id": group_ids[0]}])
     with pytest.raises(ValueError, match="approved assignment"):

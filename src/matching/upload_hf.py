@@ -62,8 +62,15 @@ def _write_shards(source, destination, schema, shard_rows):
         pq.write_table(schema.empty_table(), destination / "part-00000.parquet")
 
 
-def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels, card,
-                  shard_rows=50_000, *, mrr_report=None, release_root=None):
+def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels, card=None,
+                  shard_rows=50_000, *, mrr_report=None, release_root=None, intermediate=None):
+    """Stage a group intermediate; an explicit card opts into group publication."""
+    if intermediate is None:
+        intermediate = card is None
+    if intermediate and card is not None:
+        raise ValueError("Intermediate staging does not accept a Dataset Card")
+    if not intermediate and card is None:
+        raise ValueError("Group publication requires an explicit Dataset Card")
     if destination.exists():
         raise ValueError(f"Choose a new staging path: {destination} already exists")
     if shard_rows <= 0:
@@ -87,6 +94,8 @@ def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels
         if not pq.read_schema(sources["predictions"]).equals(PREDICTIONS_SCHEMA):
             raise ValueError("predictions: expected the final M3 schema")
         provenance = {"schema_version": 1, "mode": "development", "scope": {"kind": "group"}}
+        if intermediate:
+            provenance["package_kind"] = "intermediate_group"
         if release_root is not None:
             release = verify_release(release_root, labels=labels, splits=splits,
                                      **{name: sources[name] for name in TABLE_GROUPS})
@@ -104,9 +113,10 @@ def stage_dataset(destination, m1_export, m2_output, predictions, splits, labels
             source_counts[name] = pq.ParquetFile(sources[name]).metadata.num_rows
             _write_shards(sources[name], staged / "data" / name, schema, shard_rows)
         provenance.update(evaluation=evaluation, corpus_sha256=source_hashes)
-        card_text = card.read_text(encoding="utf-8-sig").rstrip()
-        (staged / "README.md").write_text(card_text + "\n", encoding="utf-8")
-        shards = _check_package(staged)
+        card_text = None if intermediate else card.read_text(encoding="utf-8-sig").rstrip()
+        if card_text is not None:
+            (staged / "README.md").write_text(card_text + "\n", encoding="utf-8")
+        shards = _check_package(staged, require_card=not intermediate)
         counts = {
             name: sum(pq.ParquetFile(path).metadata.num_rows for path in paths)
             for name, paths in shards.items()
@@ -142,8 +152,11 @@ def _check_card(path):
         raise ValueError(f"Invalid Dataset Card: {error}") from error
 
 
-def _check_package(directory):
-    _check_card(directory / "README.md")
+def _check_package(directory, *, require_card=True):
+    if require_card:
+        _check_card(directory / "README.md")
+    elif (directory / "README.md").exists():
+        raise ValueError("Intermediate group package must not contain a Dataset Card")
     data = directory / "data"
     if not data.is_dir() or {path.name for path in data.iterdir()} != SCHEMAS.keys():
         raise ValueError(f"Expected exactly these tables under data/: {', '.join(SCHEMAS)}")
@@ -209,8 +222,10 @@ def _check_relations(shards, index):
                     raise ValueError(f"{name}: integrity violation in {path.name}: {error}") from error
 
 
-def _package_checksums(directory, shards):
-    paths = [directory / "README.md", *(path for paths in shards.values() for path in paths)]
+def _package_checksums(directory, shards, *, include_card=True):
+    paths = [path for paths in shards.values() for path in paths]
+    if include_card:
+        paths.insert(0, directory / "README.md")
     return {path.relative_to(directory).as_posix(): digest(path) for path in paths}
 
 
@@ -222,10 +237,11 @@ def _provenance_block(manifest):
 
 
 def _write_package_manifest(directory, shards, card, provenance):
-    manifest = {**provenance, "checksums": _package_checksums(directory, shards)}
-    card_path = directory / "README.md"
-    card_path.write_text(card.rstrip() + _provenance_block(manifest), encoding="utf-8")
-    manifest["checksums"]["README.md"] = digest(card_path)
+    manifest = {**provenance, "checksums": _package_checksums(directory, shards, include_card=card is not None)}
+    if card is not None:
+        card_path = directory / "README.md"
+        card_path.write_text(card.rstrip() + _provenance_block(manifest), encoding="utf-8")
+        manifest["checksums"]["README.md"] = digest(card_path)
     (directory / PACKAGE_MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
 
@@ -312,22 +328,105 @@ def _verify_release_package(directory, shards, manifest):
                 or counts["predictions"] > prediction_count
                 or any(counts[name] > tables[name]["rows"] for name in TABLE_GROUPS)):
             raise ValueError("Package does not match its approved member assignment")
+    if manifest.get("package_kind") == "intermediate_group":
+        if scope != {"kind": "group"}:
+            raise ValueError("Intermediate package must have group scope")
+        return
     card = (directory / "README.md").read_text(encoding="utf-8")
     if not card.endswith(_provenance_block(manifest)):
         raise ValueError("Dataset Card provenance differs from the package manifest")
 
 
 def _verified_package(directory):
-    shards = _check_package(directory)
     manifest_path = directory / PACKAGE_MANIFEST
     if not manifest_path.is_file():
         raise ValueError(f"{PACKAGE_MANIFEST} is missing. Stage the dataset before uploading.")
     manifest = read_json(manifest_path)
-    if manifest.get("checksums") != _package_checksums(directory, shards):
+    intermediate = manifest.get("package_kind") == "intermediate_group"
+    if intermediate and manifest.get("scope") != {"kind": "group"}:
+        raise ValueError("Intermediate package must have group scope")
+    shards = _check_package(directory, require_card=not intermediate)
+    if manifest.get("checksums") != _package_checksums(directory, shards, include_card=not intermediate):
         raise ValueError("Staged package files differ from the validated manifest")
     if manifest.get("mode") == "release":
         _verify_release_package(directory, shards, manifest)
     return shards, manifest
+
+
+def _member_dataset_card(group_card, member, paper_ids, counts):
+    """Describe the extracted data rather than inheriting group-wide claims."""
+    frontmatter = (group_card.split("---", 2)[1] if group_card is not None else
+                   "\n" + yaml.safe_dump({"configs": [
+                       {"config_name": name, "data_files": [
+                           {"split": "train", "path": f"data/{name}/*.parquet"}]
+                        } for name in SCHEMAS]}, sort_keys=False))
+    ids = sorted(paper_ids)
+    owner = member or "individual member"
+    rows = "\n".join(f"| {name} | {counts[name]:,} |" for name in SCHEMAS)
+    return f"""---{frontmatter}---
+
+# arXiv Citation Matching — {owner}
+
+## Publication scope
+
+This dataset contains **{len(ids):,} citing publications** assigned to **{owner}**.
+The observed minimum and maximum arXiv IDs are `{ids[0]}` and `{ids[-1]}`.
+These bounds do not imply that every ID between them is included. Membership
+is defined by the exact ID set in the member's approved M1 papers snapshot.
+All six tables are filtered by the citing `arxiv_id`. Referenced paper IDs
+may lie outside this member's range.
+
+## Tables in this package
+
+| Table | Rows |
+| --- | ---: |
+{rows}
+
+`papers` contains publication metadata; `references` contains reference
+candidates; `elements` contains parsed content; `hierarchy` contains versioned
+parent-child edges; `bibtex` contains standardized bibliography entries;
+`predictions` contains up to five ranked candidate IDs per matching entry.
+Each Hugging Face configuration uses the storage split `train`; the model's
+train/valid/test assignment is the `partition` column in `predictions`.
+Predictions cover the matching partitions, not necessarily all publications
+in this member's corpus. Unfilled candidate ranks are null.
+
+## Sources and model
+
+Sources are arXiv metadata/LaTeX and Semantic Scholar reference metadata.
+This package is a subset of the group pipeline, using its shared LightGBM
+model and frozen E1 publication split. It is not a separately trained model.
+Features compare title token-sort similarity, character TF-IDF, author
+surnames, year, DOI and citation occurrence in sentence elements.
+TF-IDF is fitted on group training publications only.
+
+## Evaluation scope: full group
+
+The evaluation in the provenance below covers the **full group**, not this
+member's subset. No member-specific MRR is claimed. Reproducing the group
+score requires group predictions and the internal E1 labels/split.
+Official MRR@5 includes labelled no-match entries with score zero and excludes
+unlabelled entries. The secondary matching-only score excludes no-match.
+Null ground truth in predictions may mean no-match or unlabelled; the E1
+label inventory is needed to distinguish them. Ground truth is an internal
+artifact, not a seventh published table.
+
+## Limitations and reuse
+
+Auto labels are heuristic silver labels. Auto selection is outcome-dependent,
+not an independent random gold sample. Parsing and reference coverage may be
+incomplete. No-match is relative to the publication's available candidate pool.
+A perfect matching-only score does not demonstrate perfect no-match detection.
+Checksums verify artifact identity, not the correctness of every label.
+
+The repository does not establish a single dataset-wide redistribution
+license; this card does not assign one. Source-specific rights and attribution
+must be checked separately. This dataset is intended for educational and
+research work on scientific-document processing and citation matching.
+
+Source and technical feedback: https://github.com/NewB-S2deeC0de/arXiv
+(repository Issues, when enabled). No shared contact email is specified.
+"""
 
 
 def extract_member_dataset(directory, member_papers, destination, *, member=None):
@@ -378,13 +477,12 @@ def extract_member_dataset(directory, member_papers, destination, *, member=None
                     index += 1
             if index == 0:
                 pq.write_table(SCHEMAS[name].empty_table(), table_dir / "part-00000.parquet")
-        card = (group / "README.md").read_text(encoding="utf-8").rsplit(PROVENANCE_HEADING, 1)[0]
-        card += ("\n\n## Publication scope\n\n"
-                 + f"This package contains {len(papers):,} publications from one member's M1 snapshot. "
-                 "The reported evaluation covers the full group. Reproducing it requires all group predictions.")
+        group_card = (None if manifest.get("package_kind") == "intermediate_group" else
+                      (group / "README.md").read_text(encoding="utf-8").rsplit(PROVENANCE_HEADING, 1)[0])
+        card = _member_dataset_card(group_card, member, papers.to_pylist(), counts)
         (staged / "README.md").write_text(card + "\n", encoding="utf-8")
         member_shards = _check_package(staged)
-        provenance = {key: value for key, value in manifest.items() if key != "checksums"}
+        provenance = {key: value for key, value in manifest.items() if key not in ("checksums", "package_kind")}
         child = _write_package_manifest(staged, member_shards, card,
                                         {**provenance, "scope": scope, "row_counts": counts})
         if child["mode"] == "release":
@@ -398,6 +496,8 @@ def upload_dataset(directory, repo_id, *, manifest_sha256=None):
         if manifest_sha256 is not None and digest(staged / PACKAGE_MANIFEST) != manifest_sha256:
             raise ValueError("Package manifest differs from the independently recorded SHA-256")
         _, manifest = _verified_package(staged)
+        if manifest.get("package_kind") == "intermediate_group":
+            raise ValueError("Extract a member package before uploading an intermediate group package")
         if manifest.get("mode") != "release":
             raise ValueError("Upload requires a package staged in release mode")
         _upload_verified(staged, repo_id, manifest)
@@ -440,7 +540,11 @@ def main():
     stage.add_argument("--splits", type=Path, help="Frozen E1 split, otherwise derive it from --labels")
     stage.add_argument("--labels", type=Path, required=True)
     stage.add_argument("--mrr-report", type=Path, help="Verify an existing report against this package")
-    stage.add_argument("--card", type=Path, default=DEFAULT_CARD)
+    card_mode = stage.add_mutually_exclusive_group()
+    card_mode.add_argument("--card", type=Path,
+                           help="Optional: publish the whole group with this card; default is member extraction")
+    card_mode.add_argument("--intermediate", action="store_true", default=None,
+                           help="Explicitly select the default: group intermediate without a card")
     stage.add_argument("--shard-rows", type=int, default=50_000)
     add_run_mode(stage)
     extract = commands.add_parser("extract-member")
@@ -457,7 +561,8 @@ def main():
         if args.command == "stage":
             stage_dataset(args.dataset_dir, args.m1_export, args.m2_output, args.predictions,
                           args.splits, args.labels, args.card, args.shard_rows,
-                          mrr_report=args.mrr_report, release_root=args.release_root)
+                          mrr_report=args.mrr_report, release_root=args.release_root,
+                          intermediate=args.intermediate)
             print(args.dataset_dir)
         elif args.command == "extract-member":
             extract_member_dataset(args.group_dir, args.member_papers, args.dataset_dir, member=args.member)
