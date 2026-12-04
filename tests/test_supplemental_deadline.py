@@ -70,3 +70,20 @@ def test_default_and_expired_deadline_do_not_execute():
     with pytest.raises(ReportError,match='gates'):run(args)
     args=argparse.Namespace(execute=True,frozen_confirmed=True,baseline_verified=True,report_ready=True,deadline='2020-01-01T00:00:00+07:00',max_seconds=600)
     with pytest.raises(ReportError,match='deadline'):run(args)
+
+
+def test_cpu_notebook_pins_clean_helpers_and_defaults_off():
+    import ast
+    import nbformat
+    import subprocess
+    root=Path(__file__).resolve().parents[1]
+    book=nbformat.read(root/'notebooks/benchmark_supplemental_cpu.ipynb',as_version=4);nbformat.validate(book)
+    code='\n'.join(c.source for c in book.cells if c.cell_type=='code');ast.parse(code)
+    for flag in ('RUN_SETUP','RUN_BENCHMARK','FROZEN_CONFIRMED','BASELINE_VERIFIED','REPORT_READY'):assert f'{flag} = False' in code
+    assignments={node.targets[0].id:ast.literal_eval(node.value) for node in ast.parse(code).body if isinstance(node,ast.Assign) and isinstance(node.targets[0],ast.Name) and isinstance(node.value,ast.Constant)}
+    revision=assignments['HELPER_REVISION'];assert len(revision)==40
+    for name in ('benchmark.py','projection.py'):
+        pinned=subprocess.check_output(['git','show',revision+':src/supplemental_deadline/'+name],cwd=root)
+        assert pinned==(root/'src/supplemental_deadline'/name).read_bytes()
+    assert assignments['PARSER_REVISION']=='1f1ee64f3b7f349075b0221e109791749f60971e'
+    assert all(not c.get('outputs') and c.get('execution_count') is None for c in book.cells if c.cell_type=='code')
