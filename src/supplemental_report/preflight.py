@@ -12,7 +12,7 @@ import sqlite3
 import re
 import shutil
 import time
-from .common import (REPO,PINS,Inputs,child,code_binding,digest,git_info,load_pins,metric,need,receipt,safe_path,sha,utc,verify_inputs)
+from .common import (REPO,PINS,Inputs,child,code_binding,digest,git_info,load_pins,metric,need,receipt,safe_path,sha,utc,verify_inputs,normalized_roots,outside_inputs,scratch_directory,execution_identity)
 from .m1_telemetry import audit_sessions
 from .m2_coverage import read_coverage, combine
 from .storage import Budgets, scan_tree, receipt_dir, selected_export_stat, historical_storage_summary
@@ -93,11 +93,11 @@ def markers(specs):
     return result
 
 
-def config_identity(specs,handoffs,pin_path,production,limits,budgets,rehash_m2_manifests=False):
+def config_identity(specs,handoffs,pin_path,production,limits,budgets,rehash_m2_manifests=False,expected_revision=None):
     return {'specs':[{'key':s.key,'canonical':str(Path(s.canonical).absolute()),'recovery':str(Path(s.recovery).absolute()) if s.recovery else None,
                      'export':str(Path(s.export).absolute()),'ids':sorted(s.ids)} for s in specs],
             'handoffs':{k:str(Path(v).absolute()) for k,v in handoffs.items()},'pin_path':str(Path(pin_path).absolute()),'production':production,
-            'input_limits':limits,'storage_budgets':asdict(budgets),'rehash_m2_manifests':rehash_m2_manifests}
+            'input_limits':limits,'storage_budgets':asdict(budgets),'rehash_m2_manifests':rehash_m2_manifests,'expected_revision':expected_revision}
 
 
 def inventory(specs,*,inspect_session_metadata=False):
@@ -169,12 +169,14 @@ def export_inputs(spec,pin,inputs):
     return runs
 
 
-def preflight(specs,handoffs,*,frozen_confirmed=False,production=True,pin_path=PINS,input_limits=None,storage_budgets=Budgets(),additional_evidence=(),rehash_m2_manifests=False):
+def preflight(specs,handoffs,*,frozen_confirmed=False,production=True,pin_path=PINS,input_limits=None,storage_budgets=Budgets(),additional_evidence=(),rehash_m2_manifests=False,expected_revision=None):
     need(frozen_confirmed is True,'operator_freeze_attestation_required')
     need(not additional_evidence,'additional_evidence_requires_separately_reviewed_adapter')
     started=time.monotonic();pins=load_pins(pin_path,production=production)
+    execution=execution_identity(expected_revision) if production else None
+    code_start=git_info()
     need(type(rehash_m2_manifests) is bool,'invalid_manifest_hash_option')
-    original=config_identity(specs,handoffs,pin_path,production,input_limits or {},storage_budgets,rehash_m2_manifests)
+    original=config_identity(specs,handoffs,pin_path,production,input_limits or {},storage_budgets,rehash_m2_manifests,expected_revision)
     specs=resolve_specs(specs,pins,production);root_state=markers(specs)
     inputs=Inputs(**(input_limits or {}));inputs.track(pin_path)
     need(set(handoffs)=={'m1','m2'},'two_frozen_handoffs_required')
@@ -223,6 +225,8 @@ def preflight(specs,handoffs,*,frozen_confirmed=False,production=True,pin_path=P
                'api_wait_seconds':None,'effective_crawler_seconds':None,'mean_active_seconds_per_assigned_paper':None,
                'caveat':'Frozen baseline unchanged. New observations are scoped candidates, not amendments to historical run coverage.'}
     code=git_info()
+    need(code==code_start,'code_changed_during_preflight')
+    if production:need(execution_identity(expected_revision)==execution,'execution_changed_during_preflight')
     provenance={'schema_version':1,'production':production,'code':code,'python':platform.python_version(),'software':{'pyarrow':importlib.metadata.version('pyarrow'),'sqlite':sqlite3.sqlite_version},'oracle_report_commit':pins['report_commit'],
                 'm1_producer':pins['m1_producer'],'m2_producer_commit':pins['m2_producer']['commit'],'pins_sha256':sha(pin_path),
                 'consumed_input_sha256':sorted({v['sha256'] for v in inputs.files.values() if v['sha256']}),
@@ -231,7 +235,7 @@ def preflight(specs,handoffs,*,frozen_confirmed=False,production=True,pin_path=P
                 'observed_at':utc(),'aggregator_scope':'supplemental_not_crawler_parser_benchmark','limitations':['FUSE receipts do not prove absence of remote writers.','No full pipeline wall or worker memory benchmark.','No historical version membership or semantic QC.','Recovery virtual cohort bytes unavailable.']}
     result={'schema_version':1,'summary':{'schema_version':1,'production':production,'assigned_papers':total,'m1_conclusion':'no_new_complete_telemetry','m2_coverage_evidence':'verified_frozen','storage_state':'unavailable'},
             'm1_telemetry':public_m1,'m2_coverage':coverage,'storage':{'schema_version':1,'historical_frozen':historical_storage_summary(pins.get('historical_storage',{})),'state':'unavailable','covered_ranges':0,'complete_logical_bytes':None,'per_range':{}},
-            'per_range':parts,'provenance':provenance,'private':{'config':original,'resolved_specs':[{'key':s.key,'canonical':str(s.canonical),'export':str(s.export),'recovery':str(s.recovery) if s.recovery else None,'ids':sorted(s.ids)} for s in specs],
+            'per_range':parts,'provenance':provenance,'private':{'execution':execution,'config':original,'resolved_specs':[{'key':s.key,'canonical':str(s.canonical),'export':str(s.export),'recovery':str(s.recovery) if s.recovery else None,'ids':sorted(s.ids)} for s in specs],
             'inputs':inputs.files,'root_state':root_state,'rows':rows_private,'telemetry':telemetry_private,'storage_receipts':{},'created_at':utc()},'blockers':[]}
     return sealed(result)
 
@@ -244,6 +248,8 @@ def sealed(result):
 def validate_result(result,config_hash=None):
     need(result['seal']==digest({k:v for k,v in result.items() if k!='seal'}),'stale_or_edited_result')
     need(code_binding()==result['provenance']['code']['module_hashes'],'code_changed_after_preflight')
+    if result['provenance']['production']:
+        need(execution_identity(result['private']['config']['expected_revision'])==result['private']['execution'],'execution_changed_after_preflight')
     if config_hash is not None:need(config_hash==result['provenance']['config_hash'],'stale_config')
     verify_inputs(result['private']['inputs'])
     pins=load_pins(result['private']['config']['pin_path'],production=result['provenance']['production'])
@@ -256,14 +262,24 @@ def validate_result(result,config_hash=None):
     return specs
 
 
+def frozen_roots(result):
+    roots=[REPO]
+    for spec in result['private']['resolved_specs']:
+        roots.extend(spec[k] for k in ('canonical','recovery','export') if spec[k])
+    roots.extend(result['private']['config']['handoffs'].values())
+    return normalized_roots(roots)
+
+
 def scan_storage(result,key,*,scratch_parent=None,progress=print):
     specs=validate_result(result);need(key in {s.key for s in specs},'unknown_range')
-    scratch=safe_path(scratch_parent or '/tmp');need(not any(scratch.is_relative_to(s.canonical) or (s.recovery and scratch.is_relative_to(s.recovery)) for s in specs),'scratch_inside_input')
+    roots=frozen_roots(result)
+    scratch=outside_inputs(scratch_parent or '/tmp',roots,scratch_parent=True)
     budgets=Budgets(**result['private']['config']['storage_budgets'])
     need(shutil.disk_usage(scratch).free>=budgets.scratch_bytes,'insufficient_scratch')
     s=next(s for s in specs if s.key==key);config_hash=result['provenance']['config_hash']
-    scans={'canonical':scan_tree(s.canonical,s.ids,config_hash=config_hash,budgets=budgets,scratch_parent=scratch,progress=progress,selected_export_id=s.export.name)}
-    if s.recovery:scans['recovery']=scan_tree(s.recovery,s.ids,config_hash=config_hash,budgets=budgets,scratch_parent=scratch,recovery=True,progress=progress,selected_export_id=s.export.name)
+    with scratch_directory(scratch,roots,prefix='supplemental-scan-') as work:
+        scans={'canonical':scan_tree(s.canonical,s.ids,config_hash=config_hash,budgets=budgets,scratch_parent=work,progress=progress,selected_export_id=s.export.name)}
+        if s.recovery:scans['recovery']=scan_tree(s.recovery,s.ids,config_hash=config_hash,budgets=budgets,scratch_parent=work,recovery=True,progress=progress,selected_export_id=s.export.name)
     validate_result(result)
     # Store keyed paths/digests only privately; public scan aggregates omit root receipts/digests.
     result['private']['storage_receipts'][key]=scans

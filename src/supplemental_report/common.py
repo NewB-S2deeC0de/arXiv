@@ -1,6 +1,13 @@
 """Shared reviewed M2 primitives plus bounded supplemental input contracts."""
 from __future__ import annotations
 import csv
+from contextlib import contextmanager
+import tempfile
+import importlib.metadata
+import platform
+import sqlite3
+import sys
+import pyarrow
 import hashlib
 import json
 import math
@@ -38,6 +45,30 @@ def safe_path(path, *, allow_top_link=False, required=True):
     return path.resolve(strict=required)
 
 
+def normalized_roots(roots):
+    return tuple(safe_path(root,required=False) for root in roots if root is not None)
+
+
+def outside_inputs(path, roots, *, scratch_parent=False):
+    """Resolve before comparing; ancestors allowed only for a scratch parent."""
+    path=safe_path(path,required=False)
+    for root in normalized_roots(roots):
+        need(not path.is_relative_to(root) and (scratch_parent or not root.is_relative_to(path)),
+             'scratch_inside_input' if scratch_parent else 'output_overlaps_input')
+    return path
+
+
+@contextmanager
+def scratch_directory(parent, roots, *, prefix):
+    parent=outside_inputs(parent,roots,scratch_parent=True)
+    need(parent.is_dir(),'scratch_parent_missing')
+    # Recheck immediately before reserving, then validate the actual exclusive child.
+    need(outside_inputs(parent,roots,scratch_parent=True)==parent,'scratch_parent_changed')
+    with tempfile.TemporaryDirectory(prefix=prefix,dir=parent) as name:
+        child=outside_inputs(name,roots)
+        yield child
+
+
 def child(root, *parts, required=True):
     need(all(isinstance(p,str) and p not in ('','.', '..') and '/' not in p and '\\' not in p for p in parts),'unsafe_child')
     path=Path(root).joinpath(*parts)
@@ -55,8 +86,8 @@ def load_pins(path=PINS, *, production=True):
 
 def code_binding():
     paths=list((REPO/'src/supplemental_report').glob('*.py'))
-    paths += [REPO/'src/m2_report'/n for n in ('common.py','metrics.py')]
-    paths += [PINS,REPO/'docs/supplemental-metric-dictionary.md']
+    paths += [REPO/'src/m2_report'/n for n in ('__init__.py','common.py','metrics.py','publish.py')]
+    paths += [PINS,REPO/'docs/supplemental-metric-dictionary.md',REPO/'requirements-supplemental-report.txt']
     return {str(p.relative_to(REPO)):sha(p) for p in paths}
 
 
@@ -140,3 +171,29 @@ def close(a,b):
 def metric(value,unit,scope,evidence,denominator=None,caveat=''):
     return {'value':value,'unit':unit,'scope':scope,'cohort':scope,'time_window':'existing_frozen_sessions' if evidence=='verified_frozen' else 'current_observation',
             'evidence':evidence,'denominator':denominator,'caveat':caveat}
+
+
+def runtime_dependencies():
+    return {'python':platform.python_version(),'sqlite':sqlite3.sqlite_version,
+            'pyarrow_installed':importlib.metadata.version('pyarrow'),'pyarrow_imported':pyarrow.__version__}
+
+
+# Capture source bytes before any subsequent phase can import changed files.
+IMPORTED_BINDING=code_binding()
+IMPORTED_DEPENDENCIES=runtime_dependencies()
+IMPORTED_REVISION=subprocess.check_output(['git','-C',str(REPO),'rev-parse','HEAD'],text=True).strip()
+
+
+def execution_identity(expected_revision):
+    need(isinstance(expected_revision,str) and re.fullmatch('[0-9a-f]{40}',expected_revision) is not None,'exact_reviewed_sha_required')
+    info=git_info()
+    need(info['commit']==expected_revision,'wrong_execution_revision')
+    need(info['commit']==IMPORTED_REVISION,'imported_revision_changed_restart')
+    need(info['dirty'] is False,'dirty_code_checkout')
+    need(info['module_hashes']==IMPORTED_BINDING,'imported_source_changed_restart')
+    dependencies=runtime_dependencies()
+    need(dependencies==IMPORTED_DEPENDENCIES and dependencies['pyarrow_installed']==dependencies['pyarrow_imported']=='23.0.1','execution_dependency_changed_restart')
+    for name,module in list(sys.modules.items()):
+        if name.split('.')[0] in ('supplemental_report','m2_report') and getattr(module,'__file__',None):
+            need(Path(module.__file__).resolve().is_relative_to(REPO/'src'),'imported_module_outside_checkout')
+    return {'expected_revision':expected_revision,'code':info,'dependencies':dependencies}

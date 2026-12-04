@@ -5,8 +5,8 @@ from pathlib import Path
 import shutil
 import tempfile
 from m2_report.publish import atomic_new
-from .common import REPO,child,number,need,privacy,privacy_json,safe_path,sha,strict_load,write_json
-from .preflight import files_in_bundle, validate_result
+from .common import REPO,child,number,need,privacy,privacy_json,safe_path,sha,strict_load,write_json,outside_inputs,scratch_directory
+from .preflight import files_in_bundle, validate_result, frozen_roots
 
 
 def public_paths(keys):
@@ -89,23 +89,22 @@ def verify_snapshot(root):
     return marker
 
 
-def check_destination(destination,result):
-    path=Path(destination).absolute();safe_path(path,required=False)
+def check_destination(destination,result,*,snapshot=None):
+    roots=list(frozen_roots(result))
+    if snapshot is not None:roots.append(safe_path(snapshot))
+    path=outside_inputs(destination,roots)
     need(not path.exists(),'output_already_exists')
-    roots=[]
-    for spec in result['private']['resolved_specs']:
-        roots.extend(Path(spec[k]) for k in ('canonical','recovery','export') if spec[k])
-    roots.extend(Path(p) for p in result['private']['config']['handoffs'].values())
-    for root in roots:need(not path.is_relative_to(root) and not root.is_relative_to(path),'output_overlaps_input')
     return path
 
 
 def publish(result,destination,*,config_hash,allow_partial=False):
     validate_result(result,config_hash);need(not result['blockers'],'preflight_blocked')
     need(result['storage']['state']=='complete' or (allow_partial is True and result['storage']['state']=='partial'),'storage_review_required')
-    destination=check_destination(destination,result);destination.parent.mkdir(parents=True,exist_ok=True)
+    destination=check_destination(destination,result)
+    need(check_destination(destination,result)==destination,'destination_changed')
+    destination.parent.mkdir(parents=True,exist_ok=True)
     keys=sorted(result['per_range']);names=public_paths(keys)
-    with tempfile.TemporaryDirectory(prefix='.supplemental-staging-',dir=destination.parent) as tmp:
+    with scratch_directory(destination.parent,frozen_roots(result),prefix='.supplemental-staging-') as tmp:
         staged=Path(tmp)/'snapshot';staged.mkdir()
         for name in ('summary','provenance','m1_telemetry','m2_coverage','storage'):write_json(staged/(name+'.json'),result[name])
         shutil.copyfile(REPO/'docs/supplemental-metric-dictionary.md',staged/'metric_dictionary.md')
@@ -124,6 +123,7 @@ def publish(result,destination,*,config_hash,allow_partial=False):
         public_validate(staged,names)
         checksums={n:sha(staged/n) for n in sorted(names|{'audit.json','publications.csv'})}
         validate_result(result,config_hash)
+        need(check_destination(destination,result)==destination,'destination_changed')
         atomic_new(staged,destination)
         try:
             for n,h in checksums.items():need(sha(destination/n)==h,'final_destination_readback')
@@ -139,16 +139,19 @@ def publish(result,destination,*,config_hash,allow_partial=False):
 def handoff(snapshot,destination,*,max_bytes=10_000_000):
     snapshot=safe_path(snapshot);marker=verify_snapshot(snapshot);names=public_paths(marker['ranges'])
     audit=strict_load(snapshot/'audit.json',max_bytes=64*1024**2)
-    dummy={'private':audit};destination=check_destination(destination,dummy)
+    dummy={'private':audit};destination=check_destination(destination,dummy,snapshot=snapshot)
     need(not destination.is_relative_to(snapshot) and not snapshot.is_relative_to(destination),'handoff_overlaps_snapshot')
     public_validate(snapshot,names,max_bytes=max_bytes)
+    need(check_destination(destination,dummy,snapshot=snapshot)==destination,'destination_changed')
     destination.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.supplemental-handoff-',dir=destination.parent) as tmp:
+    roots=(*frozen_roots(dummy),snapshot)
+    with scratch_directory(destination.parent,roots,prefix='.supplemental-handoff-') as tmp:
         staged=Path(tmp)/'public';staged.mkdir()
         for name in sorted(names):
             need(sha(snapshot/name)==marker['checksums'][name],'snapshot_changed_during_handoff')
             target=staged/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(snapshot/name,target)
             need(sha(target)==marker['checksums'][name],'staged_handoff_readback')
+        need(check_destination(destination,dummy,snapshot=snapshot)==destination,'destination_changed')
         atomic_new(staged,destination)
         try:
             safe_files(destination,names)

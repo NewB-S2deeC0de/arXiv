@@ -96,3 +96,35 @@ def test_exact_artifact_union_and_duplicate_papers_rejected(tmp_path):
     assert pub['observed_candidate_metrics']['resource_sample_count']==3
     papers=s.canonical/'metrics/run-0-0/paper_metrics.csv';lines=papers.read_text().splitlines();papers.write_text('\n'.join(lines+[lines[1]])+'\n')
     with pytest.raises(ReportError,match='paper_timing_identity'):audit_sessions([s.canonical,s.recovery],runs,s.ids,Inputs(),{})
+
+
+def test_delayed_checkpoint_capture_keeps_monotonic_weighted_mean(tmp_path):
+    p=tmp_path/'resources.csv'
+    csv_file(p,['elapsed_seconds','utc','rss_bytes','disk_bytes'],[
+        dict(elapsed_seconds=t,utc=utc,rss_bytes=rss,disk_bytes=0)
+        for t,utc,rss in [(0,'2026-12-01T00:00:03+00:00',100),(2,'2026-12-01T00:00:06+00:00',200),(10,'2026-12-01T00:00:15+00:00',400)]])
+    result=resources(p,run_record(),Inputs())
+    assert result['mean_rss_bytes']==180 and result['sampled_seconds']==10
+    assert result['clock_quality']['max_absolute_utc_elapsed_difference_seconds']==5
+
+
+def test_utc_adjustments_are_diagnostics_not_monotonic_failures(tmp_path):
+    p=tmp_path/'resources.csv'
+    csv_file(p,['elapsed_seconds','utc','rss_bytes','disk_bytes'],[
+        dict(elapsed_seconds=t,utc=utc,rss_bytes=100,disk_bytes=0)
+        for t,utc in [(0,'2026-12-01T00:00:04+00:00'),(1,'2026-11-30T23:59:59+00:00'),(2,'2026-12-01T00:01:02+00:00')]])
+    result=resources(p,run_record(),Inputs())
+    assert result['mean_rss_bytes']==100 and result['clock_quality']['utc_backwards_steps']==1
+    log=event_file(tmp_path,[{'event':'started','elapsed_seconds':0,'utc':'2026-12-01T00:00:04+00:00'},
+                             {'event':'finished','elapsed_seconds':2,'utc':'2026-11-30T23:59:59+00:00'}])
+    assert events(log,'r',run_record(),Inputs())['clock_quality']['utc_backwards_steps']==1
+
+
+def test_four_range_preflight_accepts_delayed_resource_capture(tmp_path):
+    from supplemental_report.preflight import preflight
+    specs,hand,pins=make_fixture(tmp_path);p=specs[0].canonical/'metrics/run-0-0/resources.csv'
+    text=p.read_text().replace('00:00:00+00:00','00:00:03+00:00').replace('00:00:02+00:00','00:00:06+00:00').replace('00:00:10+00:00','00:00:15+00:00');p.write_text(text)
+    result=preflight(specs,hand,production=False,pin_path=pins,frozen_confirmed=True)
+    assert result['m1_telemetry']['candidate_group']['rss_time_weighted_mean_bytes']==180
+    assert result['per_range']['range-0']['m1_telemetry']['clock_quality']['resources']['max_absolute_utc_elapsed_difference_seconds']==5
+    assert result['m1_telemetry']['conclusion']=='no_new_complete_telemetry'

@@ -34,7 +34,7 @@ from supplemental_report.preflight import production_specs, preflight, scan_stor
 from supplemental_report.publish import publish, handoff
 specs = production_specs(project_root, overrides={})
 result = preflight(specs, {"m1": m1_handoff, "m2": m2_handoff},
-                   frozen_confirmed=True)  # Only after operator freeze review.
+                   frozen_confirmed=True, expected_revision=reviewed_exact_sha)  # Fresh clean checkout/process only.
 for spec in specs:
     result = scan_storage(result, spec.key, scratch_parent=ssd_scratch)
 config_hash = result["provenance"]["config_hash"]
@@ -71,3 +71,13 @@ The runtime-only lock and test-only lock are separate: the latter adds pinned ht
 Storage limits are cooperative between filesystem calls; a single stalled FUSE stat/scandir can exceed the requested elapsed budget. The operator may need to stop such a runtime. No full-tree immutability is claimed. Unknown paper folders are counted separately from authoritative assigned folder membership; ambiguous source paths remain other. Selected export has a bounded direct stat subtotal and is never added a second time to canonical totals.
 
 `oracle.verify_git_oracle(bare_git_dir)` is an offline development check against the pinned report commit. It verifies both fixtures, all 24 exact handoff bytes and extracted assignment/export/coverage producer bindings; it does not download files or write either repository. Runtime validation needs only the committed guarded pins, not an online GitHub connection.
+
+## Review a49f5da remediation
+
+Every output/scratch comparison uses resolved paths while retaining the symlink-ancestor rejection. Publication/handoff reject equality, ancestry and descent against canonical, recovery, explicit exports, both full handoff roots, snapshot and code checkout. Recheck before mkdir/promotion. Scratch parent may be an ancestor such as /content, but never inside/equal an input; the exclusively reserved child is also checked before fixture/SQLite writes. Smoke validates scratch before creating output and includes exports in its forbidden roots. No cleanup of pre-existing paths.
+
+Historical producer clocks are independent observations: monotonic elapsed is captured before resource/checkpoint I/O; UTC can be delayed or adjusted. Positive finite monotonic intervals remain the basis of candidate RSS and event spans. UTC syntax is strict, but offset/backwards steps are clock_quality diagnostics, not arbitrary two-second gates. Private per-artifact and public per-range diagnostics expose sample count, backwards steps and maximum absolute UTC/elapsed offset. Invalid monotonic/numeric/identity/schema data still fails closed with an artifact-specific code; it is never repaired or bridged. Frozen baselines and no_new_complete_telemetry stay unchanged; exact wait attestation remains mandatory.
+
+Production preflight now requires expected_revision, an exact reviewed SHA. Imported source/revision identity, clean Git state and installed/imported dependency versions are rechecked before preflight, each scan, publish and default verify/handoff. The binding includes all supplemental modules, reused M2 init/common/metrics/publish and the runtime lock. A checkout transition requires a fresh process even when code bytes match. Notebook refuses unattested preloaded report modules. Producer historical SHAs are separate from this execution SHA; synthetic mode remains explicitly non-production and needs no reviewed production SHA.
+
+Cell 6 invalidates snapshot, binding, verified marker and public expectations on every attempted rescan. Cell 8 remembers exact audit/result evidence seals, config, marker SHA and all independently captured output hashes. Cells 9/10 require the current frozen audit and that exact binding; failed verification/handoff clears all snapshot expectations. Repeating verification revalidates bytes and current state. Notebook has no historical-snapshot mode: lifting freeze invalidates its current workflow. The separate low-level handoff(snapshot, destination) API is an explicitly chosen immutable historical copy, not the notebook default, and still enforces marker/hash/privacy/boundary gates.

@@ -18,31 +18,51 @@ def chronology(row):
     start=timestamp(row['started_at']) if row.get('started_at') else None
     for field in ('finished_at','last_sample_at'):
         if row.get(field):
-            end=timestamp(row[field]);need(start is not None and end>=start,'session_chronology')
+            timestamp(row[field]);need(start is not None,'session_start_missing')
     if row.get('wall_seconds') is not None:number(row['wall_seconds'])
     need(row.get('incomplete') is None or type(row['incomplete']) is bool,'invalid_incomplete')
     return start
 
 
+class ClockObservations:
+    """UTC is captured separately from monotonic elapsed in the actual producer."""
+    def __init__(self,run):
+        self.start=chronology(run);self.previous=None
+        self.values={'utc_samples':0,'utc_backwards_steps':0,'utc_before_start_samples':0,
+                     'max_absolute_utc_elapsed_difference_seconds':None,
+                     'receipt_utc_order_reversed':bool(self.start and any(timestamp(run[k])<self.start for k in ('finished_at','last_sample_at') if run.get(k))),
+                     'scope':'independent_utc_capture_not_an_interval_validity_gate'}
+
+    def observe(self,instant,elapsed):
+        self.values['utc_samples']+=1
+        if self.previous is not None and instant<self.previous:self.values['utc_backwards_steps']+=1
+        if self.start:
+            delta=(instant-self.start).total_seconds()
+            self.values['utc_before_start_samples']+=int(delta<0)
+            difference=abs(delta-elapsed)
+            self.values['max_absolute_utc_elapsed_difference_seconds']=max(self.values['max_absolute_utc_elapsed_difference_seconds'] or 0,difference)
+        self.previous=instant
+
+
 def resources(path,run,inputs):
     area=duration=0.;samples=intervals=0;peak=None;previous=None;last=0
-    start=chronology(run)
+    clock=ClockObservations(run)
     for row in inputs.csv(path,('elapsed_seconds','utc','rss_bytes','disk_bytes')):
         elapsed=numeric_text(row['elapsed_seconds']);rss=numeric_text(row['rss_bytes'])
         if row['disk_bytes']!='':numeric_text(row['disk_bytes'])
         instant=timestamp(row['utc'])
-        if start:need(abs((instant-start).total_seconds()-elapsed)<=2.,'sample_utc_elapsed_mismatch')
+        clock.observe(instant,elapsed)
         if previous:
-            need(elapsed>previous[0] and instant>=previous[2],'resource_interval_order')
+            need(elapsed>previous[0],'resource_interval_order')
             dt=elapsed-previous[0];area+=previous[1]*dt;duration+=dt;intervals+=1
         previous=(elapsed,rss,instant);samples+=1;peak=max(peak or 0,rss);last=elapsed
     return {'samples':samples,'positive_intervals':intervals,'sampled_seconds':duration,'rss_area':area,
-            'mean_rss_bytes':area/duration if duration else None,'sampled_peak_bytes':peak,'last_elapsed':last}
+            'mean_rss_bytes':area/duration if duration else None,'sampled_peak_bytes':peak,'last_elapsed':last,'clock_quality':clock.values}
 
 
 def events(path,run_id,run,inputs):
     inputs.track(path);last=-1.;count=invalid=0;lower=upper=None;pending=set();waits=Counter();state='valid'
-    start=chronology(run);last_utc=None
+    clock=ClockObservations(run)
     with Path(path).open('rb') as stream:
         while True:
             line=stream.readline(inputs.limits['line_bytes']+1)
@@ -63,8 +83,7 @@ def events(path,run_id,run,inputs):
             if 'seconds' in event:number(event['seconds'])
             elapsed=number(event.get('elapsed_seconds'));need(elapsed>=last,'event_elapsed_order');last=elapsed
             if event.get('utc'):
-                instant=timestamp(event['utc']);need(last_utc is None or instant>=last_utc,'event_utc_order');last_utc=instant
-                if start:need(abs((instant-start).total_seconds()-elapsed)<=2.,'event_utc_elapsed_mismatch')
+                clock.observe(timestamp(event['utc']),elapsed)
             jobs=event.get('jobs') or ([event['job']] if event.get('job') else [])
             need(isinstance(jobs,list),'invalid_event_jobs')
             if any(isinstance(j,list) and len(j)>=3 and j[2]=='discovery' for j in jobs):
@@ -88,7 +107,7 @@ def events(path,run_id,run,inputs):
               and binding.get('sha256')==inputs.files[str(Path(path).resolve())]['sha256'])
     return {'state':state,'event_count':count,'invalid_lines':invalid,'last_elapsed':None if last<0 else last,
             'discovery_span':upper-lower if lower is not None and state=='valid' else None,
-            'api_wait_seconds':dict(waits) if complete else None,'wait_coverage_complete':complete}
+            'api_wait_seconds':dict(waits) if complete else None,'wait_coverage_complete':complete,'clock_quality':clock.values}
 
 
 def audit_sessions(roots,runs,assigned_ids,inputs,baseline):
@@ -127,12 +146,14 @@ def audit_sessions(roots,runs,assigned_ids,inputs,baseline):
         resources_observed=logs_observed=None;papers=0
         if matching:
             if 'resources.csv' in selected:
-                resources_observed=resources(selected['resources.csv'],run,inputs)
+                try:resources_observed=resources(selected['resources.csv'],run,inputs)
+                except ReportError as exc:raise ReportError('optional_resources_'+str(exc)) from exc
                 area+=resources_observed['rss_area'];duration+=resources_observed['sampled_seconds'];sample_count+=resources_observed['samples']
                 if resources_observed['sampled_peak_bytes'] is not None:peaks.append(resources_observed['sampled_peak_bytes'])
                 availability['runs_positive_resource_intervals']+=int(resources_observed['positive_intervals']>0)
             if 'events.jsonl' in selected:
-                logs_observed=events(selected['events.jsonl'],run_id,run,inputs)
+                try:logs_observed=events(selected['events.jsonl'],run_id,run,inputs)
+                except ReportError as exc:raise ReportError('optional_events_'+str(exc)) from exc
                 availability['logs_'+logs_observed['state']]+=1
                 if logs_observed['discovery_span'] is not None:discovery.append(logs_observed['discovery_span'])
             if 'paper_metrics.csv' in selected:
@@ -161,6 +182,10 @@ def audit_sessions(roots,runs,assigned_ids,inputs,baseline):
     if wait_complete:
         for r in private.values():wait_totals.update(r['events']['api_wait_seconds'])
     public={'schema_version':1,'evidence':'observed_partial','scope':'frozen_contributing_sessions_only','units':{'availability':'runs_or_artifacts','wall_discovery_paper':'seconds','rss':'bytes','rss_sampled_duration':'seconds'},'denominator':len(runs),'cohort':'exact_frozen_contributing_run_ids','time_window':'frozen_sessions_with_current_files','availability':dict(availability),
+            'clock_quality':{artifact:{'utc_samples':sum((r[artifact] or {}).get('clock_quality',{}).get('utc_samples',0) for r in private.values()),
+                                  'utc_backwards_steps':sum((r[artifact] or {}).get('clock_quality',{}).get('utc_backwards_steps',0) for r in private.values()),
+                                  'max_absolute_utc_elapsed_difference_seconds':max(((r[artifact] or {}).get('clock_quality',{}).get('max_absolute_utc_elapsed_difference_seconds') for r in private.values() if (r[artifact] or {}).get('clock_quality',{}).get('max_absolute_utc_elapsed_difference_seconds') is not None),default=None),
+                                  'scope':'diagnostics_only_monotonic_metrics_remain_candidate'} for artifact in ('resources','events')},
             'environment_field_presence_only':dict(environment_fields),'ignored_noncontributing_runs':len(ignored),'observed_candidate_metrics':observed,'comparison_to_frozen':comparisons,
             'api_wait_seconds':dict(wait_totals) if wait_complete else None,'api_wait_coverage_complete':wait_complete,
             'effective_crawler_seconds':None,'mean_active_seconds_per_assigned_paper':None,
