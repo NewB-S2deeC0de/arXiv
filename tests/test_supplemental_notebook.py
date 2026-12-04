@@ -57,3 +57,20 @@ def test_unreviewed_additional_evidence_invalidates_cache():
     exec(compile(ast.Module(body=[function],type_ignores=[]),'config-function','exec'),env)
     with pytest.raises(RuntimeError):env['current_config_hash']()
     assert env['AUDIT'] is None and env['SNAPSHOT'] is None
+
+
+def test_notebook_pin_exists_and_binds_current_runtime_bytes():
+    """The operator pin must contain these fixes, not merely name an existing older SHA."""
+    import hashlib,re
+    from supplemental_report.common import code_binding
+    notebook=nbformat.read(ROOT/'notebooks/prepare_supplemental_metrics.ipynb',as_version=4)
+    pins=[]
+    for cell in notebook.cells:
+        if cell.cell_type!='code':continue
+        for node in ast.parse(cell.source).body:
+            if isinstance(node,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='EXPECTED_REVISION' for t in node.targets):pins.append(node.value.value)
+    assert len(pins)==1 and re.fullmatch('[0-9a-f]{40}',pins[0])
+    subprocess.run(['git','-C',str(ROOT),'cat-file','-e',pins[0]+'^{commit}'],check=True)
+    for name,h in code_binding().items():
+        raw=subprocess.check_output(['git','-C',str(ROOT),'show',pins[0]+':'+name])
+        assert hashlib.sha256(raw).hexdigest()==h,name
