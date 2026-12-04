@@ -121,3 +121,17 @@ def test_uncached_file_mutation_detected(tmp_path,monkeypatch):
 def test_budget_values_fail_closed(kwargs):
     from supplemental_report.common import ReportError
     with pytest.raises(ReportError):Budgets(**kwargs)
+
+
+def test_frozen_declared_group_totals_separate_from_current():
+    from supplemental_report.common import load_pins
+    from supplemental_report.storage import historical_storage_summary
+    result=historical_storage_summary(load_pins()['historical_storage'])
+    assert result['m2_group_declared']['declared_output_bytes']==59_068_234_240
+    assert result['m2_group_declared']['declared_parts_bytes']==59_177_259_876
+    assert result['m1_final_data_logical_bytes'] is None and result['m2_full_final_tree_bytes'] is None
+
+
+def test_missing_historical_declaration_is_unknown_not_zero():
+    from supplemental_report.storage import historical_storage_summary
+    assert historical_storage_summary({})['m2_group_declared']['declared_output_bytes'] is None

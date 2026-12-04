@@ -173,3 +173,16 @@ def selected_export_stat(root):
     return {'state':'partial' if errors else 'complete','evidence':'observed_partial' if errors else 'verified_current_metadata',
             'complete_logical_bytes':None if errors else total,'observed_bytes_lower_bound':total,'files':files,
             'scope':'selected_frozen_export_nonadditive','errors':dict(errors),'observed_at':utc()}
+
+
+def historical_storage_summary(pinned):
+    """Declared historical bytes are inherited evidence, never a live measurement."""
+    result={**pinned};parts=pinned.get('m2_per_range',{})
+    fields={}
+    for name in ('declared_output_bytes','declared_parts_bytes'):
+        values=[part.get(name) for part in parts.values()]
+        available=len(values)==4 and all(type(v) is int and v>=0 for v in values)
+        fields[name]=sum(values) if available else None
+    result['m2_group_declared']={**fields,'scope':'frozen_manifest_declarations_not_present_tree_or_peak',
+                                 'evidence':'verified_frozen' if all(v is not None for v in fields.values()) else 'unavailable'}
+    return result

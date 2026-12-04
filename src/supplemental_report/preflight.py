@@ -15,7 +15,7 @@ import time
 from .common import (REPO,PINS,Inputs,child,code_binding,digest,git_info,load_pins,metric,need,receipt,safe_path,sha,utc,verify_inputs)
 from .m1_telemetry import audit_sessions
 from .m2_coverage import read_coverage, combine
-from .storage import Budgets, scan_tree, receipt_dir, selected_export_stat
+from .storage import Budgets, scan_tree, receipt_dir, selected_export_stat, historical_storage_summary
 
 
 @dataclass(frozen=True)
@@ -230,7 +230,7 @@ def preflight(specs,handoffs,*,frozen_confirmed=False,production=True,pin_path=P
                 'config_hash':digest(original),'freeze_attestation':True,'aggregator_seconds':time.monotonic()-started,
                 'observed_at':utc(),'aggregator_scope':'supplemental_not_crawler_parser_benchmark','limitations':['FUSE receipts do not prove absence of remote writers.','No full pipeline wall or worker memory benchmark.','No historical version membership or semantic QC.','Recovery virtual cohort bytes unavailable.']}
     result={'schema_version':1,'summary':{'schema_version':1,'production':production,'assigned_papers':total,'m1_conclusion':'no_new_complete_telemetry','m2_coverage_evidence':'verified_frozen','storage_state':'unavailable'},
-            'm1_telemetry':public_m1,'m2_coverage':coverage,'storage':{'schema_version':1,'historical_frozen':pins.get('historical_storage',{}),'state':'unavailable','covered_ranges':0,'complete_logical_bytes':None,'per_range':{}},
+            'm1_telemetry':public_m1,'m2_coverage':coverage,'storage':{'schema_version':1,'historical_frozen':historical_storage_summary(pins.get('historical_storage',{})),'state':'unavailable','covered_ranges':0,'complete_logical_bytes':None,'per_range':{}},
             'per_range':parts,'provenance':provenance,'private':{'config':original,'resolved_specs':[{'key':s.key,'canonical':str(s.canonical),'export':str(s.export),'recovery':str(s.recovery) if s.recovery else None,'ids':sorted(s.ids)} for s in specs],
             'inputs':inputs.files,'root_state':root_state,'rows':rows_private,'telemetry':telemetry_private,'storage_receipts':{},'created_at':utc()},'blockers':[]}
     return sealed(result)
