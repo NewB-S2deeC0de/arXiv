@@ -37,3 +37,23 @@ def test_bootstrap_failure_modes(tmp_path):
     subprocess.run(['git','-C',str(root),'remote','add','origin','https://example.org/wrong'],check=True)
     with pytest.raises(ReportError,match='exact_reviewed'):bootstrap(root,'main')
     with pytest.raises(ReportError,match='wrong_code_remote'):bootstrap(root,'a'*40)
+
+
+@pytest.mark.parametrize('flag,marker,freeze',[('SCAN_STORAGE','if SCAN_STORAGE:',True),('PUBLISH_SNAPSHOT','if PUBLISH_SNAPSHOT:',True),('PUBLISH_SNAPSHOT','if PUBLISH_SNAPSHOT:',False)])
+def test_operator_stale_guard_clears_results(flag,marker,freeze):
+    notebook=nbformat.read(ROOT/'notebooks/prepare_supplemental_metrics.ipynb',as_version=4)
+    cell=next(c for c in notebook.cells if c.cell_type=='code' and marker in c.source)
+    source=cell.source.replace(flag+' = False',flag+' = True')
+    env={'AUDIT':{'old':True},'SNAPSHOT':'old','BLOCKERS':[],'FROZEN_CONFIRMED':freeze,'CONFIG_HASH':'old','current_config_hash':lambda:'changed' if freeze else 'old'}
+    with pytest.raises(RuntimeError):exec(compile(source,'operator-cell','exec'),env)
+    assert env['AUDIT'] is None and env['SNAPSHOT'] is None
+
+
+def test_unreviewed_additional_evidence_invalidates_cache():
+    notebook=nbformat.read(ROOT/'notebooks/prepare_supplemental_metrics.ipynb',as_version=4)
+    cell=next(c for c in notebook.cells if c.cell_type=='code' and 'def current_config_hash' in c.source)
+    function=next(n for n in ast.parse(cell.source).body if isinstance(n,ast.FunctionDef) and n.name=='current_config_hash')
+    env={'AUDIT':{'old':True},'SNAPSHOT':'old','ADDITIONAL_EVIDENCE':('unreviewed',)}
+    exec(compile(ast.Module(body=[function],type_ignores=[]),'config-function','exec'),env)
+    with pytest.raises(RuntimeError):env['current_config_hash']()
+    assert env['AUDIT'] is None and env['SNAPSHOT'] is None
