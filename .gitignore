@@ -22,3 +22,6 @@ scratch
 *[Ii][Mm][Pp][Ll][Ee][Nn][Mm][Ee][Nn][Tt][Ii][Oo][Nn]*.[Mm][Dd]
 .local-implementation-reports/
 # END local implementation artifacts
+
+# Durable operator documentation.
+!docs/supplemental-deadline.md
