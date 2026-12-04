@@ -5,7 +5,7 @@ import csv
 from pathlib import Path
 import tempfile
 from m2_report.publish import atomic_new
-from supplemental_report.common import need,safe_path,sha,strict_load,write_json,code_binding,PINS,load_pins
+from supplemental_report.common import need,safe_path,sha,strict_load,write_json,code_binding,PINS,load_pins,outside_inputs
 from supplemental_report.publish import verify_snapshot,public_paths,check_destination
 
 FIELDS=('arxiv_id','range_key','versions_total','versions_parsed','versions_empty','versions_partial','versions_pending','versions_failed','missing','gather_failed')
@@ -19,6 +19,12 @@ def reviewed_provenance(p):
     need(p['pins_sha256']==sha(PINS) and p['m1_producer']==pins['m1_producer'] and p['m2_producer_commit']==pins['m2_producer']['commit'],'snapshot_frozen_lineage')
 
 
+def producer_roots(audit):
+    path=Path(audit['config']['pin_path'])
+    # Protect the original production checkout as well as the helper checkout.
+    return [path.parents[1] if path.name=='supplemental-metrics-pins.json' and path.parent.name=='config' else path]
+
+
 def prepare(snapshot,destination,*,expected_marker_sha256,production=True):
     snapshot=safe_path(snapshot)
     need(sha(snapshot/'complete.json')==expected_marker_sha256,'independent_snapshot_receipt_required')
@@ -27,6 +33,7 @@ def prepare(snapshot,destination,*,expected_marker_sha256,production=True):
     if production:reviewed_provenance(p)
     audit=strict_load(snapshot/'audit.json',max_bytes=64*1024**2)
     destination=check_destination(destination,{'private':audit},snapshot=snapshot)
+    outside_inputs(destination,producer_roots(audit))
     rows=[]
     with (snapshot/'publications.csv').open(newline='',encoding='utf8') as stream:
         reader=csv.DictReader(stream)
@@ -59,7 +66,7 @@ def prepare(snapshot,destination,*,expected_marker_sha256,production=True):
                    'source_public_sha256':{n:marker['checksums'][n] for n in sorted(public_paths(marker['ranges']))},'source_producer_commit':p['code']['commit'],
                    'scope':'publication_ids_and_verified_coverage_counts_no_version_membership_or_semantic_quality'})
         need(sha(snapshot/'complete.json')==expected_marker_sha256,'projection_source_changed');verify_snapshot(snapshot)
-        check_destination(destination,{'private':audit},snapshot=snapshot);atomic_new(staged,destination)
+        check_destination(destination,{'private':audit},snapshot=snapshot);outside_inputs(destination,producer_roots(audit));atomic_new(staged,destination)
     return destination
 
 

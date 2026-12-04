@@ -87,3 +87,22 @@ def test_cpu_notebook_pins_clean_helpers_and_defaults_off():
         assert pinned==(root/'src/supplemental_deadline'/name).read_bytes()
     assert assignments['PARSER_REVISION']=='1f1ee64f3b7f349075b0221e109791749f60971e'
     assert all(not c.get('outputs') and c.get('execution_count') is None for c in book.cells if c.cell_type=='code')
+
+
+def test_original_producer_checkout_protected(tmp_path):
+    from supplemental_deadline.projection import producer_roots
+    from supplemental_report.common import outside_inputs
+    code=tmp_path/'original-producer';pins=code/'config/supplemental-metrics-pins.json'
+    roots=producer_roots({'config':{'pin_path':str(pins)}})
+    with pytest.raises(ReportError,match='overlaps'):outside_inputs(code/'new-output',roots)
+    assert outside_inputs(tmp_path/'new-review',roots)==tmp_path/'new-review'
+
+
+def test_frozen_runtime_binding_unchanged():
+    import subprocess
+    from supplemental_report.common import code_binding
+    root=Path(__file__).resolve().parents[1]
+    for name,h in code_binding().items():
+        frozen=subprocess.check_output(['git','show','fe3499b97d0f90611201c613007af2e00a699fa6:'+name],cwd=root)
+        import hashlib
+        assert hashlib.sha256(frozen).hexdigest()==h,name

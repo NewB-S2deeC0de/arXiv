@@ -14,9 +14,9 @@ import subprocess
 import sys
 import time
 import psutil
-from supplemental_report.common import need,safe_path,sha,strict_load,write_json
+from supplemental_report.common import need,safe_path,sha,strict_load,write_json,outside_inputs
 from supplemental_report.publish import verify_snapshot,check_destination
-from .projection import reviewed_provenance
+from .projection import reviewed_provenance,producer_roots
 
 PARSER_COMMIT='1f1ee64f3b7f349075b0221e109791749f60971e'
 
@@ -75,7 +75,8 @@ def monitor(command,*,cwd,env,work,seconds,max_bytes,cadence=.5):
                 try:tree=[parent,*parent.children(recursive=True)]
                 except psutil.NoSuchProcess:tree=[]
                 for p in tree:
-                    try:rss+=p.memory_info().rss;members+=1
+                    try:
+                        if p.status()!=psutil.STATUS_ZOMBIE:rss+=p.memory_info().rss;members+=1
                     except (psutil.NoSuchProcess,psutil.AccessDenied):pass
                 output=logical_bytes(work/'output') if (work/'output').exists() else 0
                 scratch=logical_bytes(work);after=time.monotonic();overhead+=after-tick
@@ -122,7 +123,7 @@ def reviewed_parser(repo):
 def worker(config):
     cfg=strict_load(config);work=safe_path(cfg['work']);reviewed_parser(safe_path(cfg['parser_repo']));started=time.monotonic();records=[];total=0
     for value in cfg['forbidden_roots']:
-        root=safe_path(value);need(not work.is_relative_to(root) and not root.is_relative_to(work),'worker_output_overlap')
+        root=safe_path(value,required=False);need(not work.is_relative_to(root) and not root.is_relative_to(work),'worker_output_overlap')
     need(not (work/'input').exists() and not (work/'output').exists(),'worker_output_exists')
     for item in cfg['cohort']:
         paper=item['arxiv_id'];need('/' not in paper and '\\' not in paper and paper not in ('.','..'),'unsafe_cohort_id')
@@ -130,8 +131,9 @@ def worker(config):
         size,files=copy_versions(source,work/'input/data'/paper/'versions',deadline=started+cfg['staging_seconds'],max_bytes=cfg['max_bytes']-total)
         total+=size;records.append({**item,'input_bytes':size,'files':files})
     write_json(work/'staging.json',{'seconds':time.monotonic()-started,'input_bytes':total,'cohort':records})
-    os.execve(sys.executable,[sys.executable,'-m','parser.cli','--persistent-root',str(work/'input'),'--out',str(work/'output'),'--no-resume','--include-partial','--workers','1','--timeout','30','--quiet'],
-              dict(os.environ,PYTHONPATH=str(Path(cfg['parser_repo'])/'src'),CUDA_VISIBLE_DEVICES='-1',PYTHONDONTWRITEBYTECODE='1'))
+    command=[sys.executable,'-m','parser.cli','--persistent-root',str(work/'input'),'--out',str(work/'output'),'--no-resume','--include-partial','--workers','1','--timeout','30','--quiet']
+    write_json(work/'parser_command.json',{'argv':command})
+    os.execve(sys.executable,command,dict(os.environ,PYTHONPATH=str(Path(cfg['parser_repo'])/'src'),CUDA_VISIBLE_DEVICES='-1',PYTHONDONTWRITEBYTECODE='1'))
 
 
 def run(args):
@@ -141,14 +143,17 @@ def run(args):
     need(remaining>3*3600 and 1<=args.max_seconds<=900 and remaining-args.max_seconds>=90*60,'deadline_gate_skip_benchmark')
     need(type(args.max_bytes) is int and 0<args.max_bytes<=2*1024**3,'benchmark_disk_limit')
     need(importlib.metadata.version('pyarrow')=='23.0.1','reviewed_pyarrow_required')
+    helper_root=Path(__file__).resolve().parents[2]
+    need(not subprocess.check_output(['git','-C',str(helper_root),'status','--porcelain'],text=True).strip(),'clean_helper_checkout_required')
     parser_repo=safe_path(args.parser_repo);reviewed_parser(parser_repo);snapshot=safe_path(args.snapshot)
     need(sha(snapshot/'complete.json')==args.expected_marker_sha256,'independent_snapshot_receipt_required')
     verify_snapshot(snapshot);reviewed_provenance(strict_load(snapshot/'provenance.json'))
     audit=strict_load(snapshot/'audit.json',max_bytes=64*1024**2);destination=check_destination(args.out,{'private':audit},snapshot=snapshot)
+    outside_inputs(destination,producer_roots(audit))
     need(not destination.is_relative_to(parser_repo) and not parser_repo.is_relative_to(destination),'output_overlaps_parser_repo')
     cohort=choose(audit['rows'],args.per_range,args.seed);roots={s['key']:s['canonical'] for s in audit['resolved_specs']}
     from supplemental_report.preflight import frozen_roots
-    forbidden=[str(p) for p in frozen_roots({'private':audit})]+[str(parser_repo),str(snapshot)]
+    forbidden=[str(p) for p in frozen_roots({'private':audit})]+[str(parser_repo),str(snapshot)]+[str(p) for p in producer_roots(audit)]
     destination.parent.mkdir(parents=True,exist_ok=True);destination.mkdir();work=destination/'work';work.mkdir()
     cfg={'work':str(work),'cohort':cohort,'roots':roots,'parser_repo':str(parser_repo),'forbidden_roots':forbidden,'staging_seconds':min(120,args.max_seconds/3),'max_bytes':args.max_bytes}
     write_json(destination/'private_config.json',cfg)
@@ -161,8 +166,14 @@ def run(args):
     stage=strict_load(work/'staging.json',max_bytes=64*1024**2) if (work/'staging.json').is_file() else None
     coverage=[]
     if (work/'output/coverage.csv').is_file():
-        with (work/'output/coverage.csv').open(newline='') as stream:coverage=list(csv.DictReader(stream))
-    write_json(destination/'private_result.json',{'source_marker_sha256':args.expected_marker_sha256,'exact_wrapper_command':command,'cohort':cohort,'per_publication_parser_coverage':coverage})
+        from m2_report.common import coverage as read_coverage
+        try:
+            verified,missing=read_coverage(work/'output/coverage.csv',{r['arxiv_id'] for r in cohort})
+            need(not missing,'benchmark_missing_coverage')
+            coverage=[{'arxiv_id':paper,**row} for paper,row in sorted(verified.items())]
+        except (ValueError,OSError):
+            result.update(status='incomplete',stop_reason='invalid_parser_coverage')
+    write_json(destination/'private_result.json',{'source_marker_sha256':args.expected_marker_sha256,'exact_wrapper_command':command,'exact_parser_command':strict_load(work/'parser_command.json') if (work/'parser_command.json').is_file() else None,'cohort':cohort,'per_publication_parser_coverage':coverage})
     complete=result['status']=='completed' and stage is not None and (work/'output/manifest.json').is_file() and len(coverage)==len(cohort)
     public={'schema_version':1,'status':'prepared_for_review_not_released','benchmark_complete':complete,'measurement':result,'started_at':started,'finished_at':ended,
             'python':platform.python_version(),'cpu':platform.processor() or platform.machine(),'logical_cpus':os.cpu_count(),'host_ram_bytes':psutil.virtual_memory().total,
