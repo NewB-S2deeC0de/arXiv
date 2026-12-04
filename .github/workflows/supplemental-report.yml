@@ -1,10 +1,12 @@
 name: Supplemental report checks
 on:
   push:
-    branches: [feat/prepare-supplemental-metrics]
+    branches: [feat/prepare-supplemental-metrics, feat/fast-supplemental-metrics]
   pull_request:
     paths:
       - 'src/supplemental_report/**'
+      - 'src/supplemental_deadline/**'
+      - 'notebooks/benchmark_supplemental_cpu.ipynb'
       - 'tests/test_supplemental_*.py'
       - 'tests/run_supplemental_frozen_m1.py'
       - 'notebooks/prepare_supplemental_metrics.ipynb'
