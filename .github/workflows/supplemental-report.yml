@@ -1,0 +1,44 @@
+name: Supplemental report checks
+on:
+  push:
+    branches: [feat/prepare-supplemental-metrics]
+  pull_request:
+    paths:
+      - 'src/supplemental_report/**'
+      - 'tests/test_supplemental_*.py'
+      - 'tests/run_supplemental_frozen_m1.py'
+      - 'notebooks/prepare_supplemental_metrics.ipynb'
+      - 'docs/*supplemental*'
+      - 'config/supplemental-metrics-pins.json'
+      - 'requirements-supplemental*.txt'
+      - '.github/workflows/supplemental-report.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    strategy:
+      matrix:
+        python: ['3.12', '3.14.7']
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: src
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -r requirements-supplemental-test.txt
+      - run: python -m pytest tests/test_supplemental_*.py -q -s
+      - name: Existing M1 and M2 report regressions (unchanged)
+        run: python -m pytest tests/test_m1_report.py tests/test_m2_report_*.py tests/test_export.py tests/test_metrics.py -q
+      - name: Frozen M1 producer regressions
+        run: python tests/run_supplemental_frozen_m1.py
+      - name: Existing parser and standardization regressions (synthetic)
+        run: python -m pytest tests/test_parser_*.py tests/test_a1_gather.py tests/test_a2_*.py tests/test_a3_*.py tests/test_b1_*.py tests/test_b2_*.py tests/test_b3_*.py tests/test_b_publication.py -q
+      - name: Existing crawler regressions (mock transports only)
+        run: python -m pytest tests/test_config_ids_secrets.py tests/test_multimonth_ids.py tests/test_sources.py tests/test_progress_schema.py tests/test_progress_recovery.py tests/test_queue.py tests/test_workers.py tests/test_scheduler_retry.py tests/test_scheduler_wait_telemetry.py -q
