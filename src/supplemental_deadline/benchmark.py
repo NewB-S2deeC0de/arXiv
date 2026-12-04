@@ -41,14 +41,40 @@ def choose(rows,per_range=5,seed=63):
     return selected
 
 
-def logical_bytes(root,max_files=100000):
-    total=files=0
-    for directory,dirs,names in os.walk(root,followlinks=False):
+def disk_inventory(root,max_files=100000,*,live=False):
+    """A vanished live entry invalidates this sample, never contributes zero."""
+    total=files=disappeared=0
+    def missing(exc):
+        nonlocal disappeared
+        if live and isinstance(exc,FileNotFoundError):disappeared+=1
+        else:raise exc
+    try:
+        mode=Path(root).lstat().st_mode
+        need(stat.S_ISDIR(mode) and not stat.S_ISLNK(mode),'benchmark_disk_root_type')
+    except FileNotFoundError as exc:
+        missing(exc)
+    for directory,dirs,names in os.walk(root,followlinks=False,onerror=missing):
         for name in [*dirs,*names]:
-            s=(Path(directory)/name).lstat();need(not stat.S_ISLNK(s.st_mode),'benchmark_nested_link')
+            try:s=(Path(directory)/name).lstat()
+            except FileNotFoundError as exc:
+                missing(exc);continue
+            need(not stat.S_ISLNK(s.st_mode),'benchmark_nested_link')
             if stat.S_ISREG(s.st_mode):total+=s.st_size;files+=1;need(files<=max_files,'benchmark_file_budget')
             else:need(stat.S_ISDIR(s.st_mode),'benchmark_nonregular_output')
-    return total
+    return {'state':'unstable' if disappeared else 'stable','logical_bytes':None if disappeared else total,'disappeared_entries':disappeared}
+
+
+def logical_bytes(root,max_files=100000):
+    # Post-exit validation remains strict, including walk/permission errors.
+    return disk_inventory(root,max_files)['logical_bytes']
+
+
+def live_disk_sample(root,max_files=100000):
+    return disk_inventory(root,max_files,live=True)
+
+
+RESOURCE_FIELDS=['seconds','process_tree_rss_bytes','members','output_bytes','scratch_bytes',
+                 'output_state','scratch_state','disk_diagnostic','disappeared_entries']
 
 
 def stop_group(process):
@@ -63,7 +89,7 @@ def stop_group(process):
 
 def monitor(command,*,cwd,env,work,seconds,max_bytes,cadence=.5):
     need(seconds>0 and .05<=cadence<=5,'benchmark_monitor_limits')
-    start=time.monotonic();samples=[];reason=None;overhead=0.
+    start=time.monotonic();samples=[];reason=None;overhead=0.;unstable_streak=0;disk_partial=False
     with (work/'process.log').open('wb') as log:
         process=subprocess.Popen(command,cwd=cwd,env=env,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
         parent=psutil.Process(process.pid)
@@ -78,20 +104,42 @@ def monitor(command,*,cwd,env,work,seconds,max_bytes,cadence=.5):
                     try:
                         if p.status()!=psutil.STATUS_ZOMBIE:rss+=p.memory_info().rss;members+=1
                     except (psutil.NoSuchProcess,psutil.AccessDenied):pass
-                output=logical_bytes(work/'output') if (work/'output').exists() else 0
-                scratch=logical_bytes(work);after=time.monotonic();overhead+=after-tick
-                samples.append({'seconds':after-start,'process_tree_rss_bytes':rss,'members':members,'output_bytes':output,'scratch_bytes':scratch})
-                if scratch>max_bytes:reason='disk_budget';break
+                diagnostic=None
+                try:
+                    output=live_disk_sample(work/'output') if (work/'output').exists() else {'state':'not_observed','logical_bytes':None,'disappeared_entries':0}
+                    scratch=live_disk_sample(work)
+                except (OSError,ValueError) as exc:
+                    # Fail closed without losing the RSS sample or public receipts.
+                    diagnostic=('permission_error' if isinstance(exc,PermissionError) else
+                                'safety_error' if isinstance(exc,ValueError) else 'io_error')
+                    output=scratch={'state':'error','logical_bytes':None,'disappeared_entries':0}
+                    reason='disk_sampling_'+diagnostic
+                after=time.monotonic();overhead+=after-tick
+                unstable=output['state']=='unstable' or scratch['state']=='unstable'
+                disk_partial |= unstable or diagnostic is not None
+                unstable_streak=unstable_streak+1 if unstable else 0
+                samples.append({'seconds':after-start,'process_tree_rss_bytes':rss,'members':members,
+                                'output_bytes':output['logical_bytes'],'scratch_bytes':scratch['logical_bytes'],
+                                'output_state':output['state'],'scratch_state':scratch['state'],
+                                'disk_diagnostic':diagnostic or ('concurrent_disappearance' if unstable else None),
+                                'disappeared_entries':output['disappeared_entries']+scratch['disappeared_entries']})
+                if reason:break
+                if scratch['logical_bytes'] is not None and scratch['logical_bytes']>max_bytes:reason='disk_budget';break
+                if unstable_streak>=3:reason='disk_sampling_unstable';break
                 if process.poll() is not None:break
                 time.sleep(min(cadence,max(.001,seconds-(time.monotonic()-start))))
         finally:stop_group(process)
         elapsed=time.monotonic()-start
     intervals=[(b['seconds']-a['seconds'],(a['process_tree_rss_bytes']+b['process_tree_rss_bytes'])/2) for a,b in zip(samples,samples[1:]) if a['members'] and b['members']]
     sampled=sum(dt for dt,_ in intervals)
-    return {'status':'incomplete' if reason or process.returncode else 'completed','stop_reason':reason,'returncode':process.returncode,'wall_seconds':elapsed,
+    return {'status':'incomplete' if reason or process.returncode or disk_partial else 'completed','stop_reason':reason,'returncode':process.returncode,'wall_seconds':elapsed,
             'rss_sampled_seconds':sampled,'rss_time_weighted_mean_bytes':sum(dt*rss for dt,rss in intervals)/sampled if sampled else None,
             'rss_sampled_peak_bytes':max((s['process_tree_rss_bytes'] for s in samples),default=None),
-            'scratch_sampled_peak_bytes':max((s['scratch_bytes'] for s in samples),default=None),'output_sampled_peak_bytes':max((s['output_bytes'] for s in samples),default=None),
+            'scratch_sampled_peak_bytes':max((s['scratch_bytes'] for s in samples if s['scratch_bytes'] is not None),default=None),
+            'output_sampled_peak_bytes':max((s['output_bytes'] for s in samples if s['output_bytes'] is not None),default=None),
+            'disk_sampling_state':'partial' if disk_partial else 'complete',
+            'unstable_disk_samples':sum(s['disk_diagnostic']=='concurrent_disappearance' for s in samples),
+            'disk_peak_scope':'stable_observations_only_not_exact_high_water',
             'sampler_overhead_seconds':overhead,'sample_cadence_seconds':cadence,'samples':samples}
 
 
@@ -162,7 +210,7 @@ def run(args):
     result=monitor(command,cwd=destination,env=env,work=work,seconds=args.max_seconds,max_bytes=args.max_bytes)
     ended=datetime.now(timezone.utc).isoformat();samples=result.pop('samples')
     with (destination/'resource_samples.csv').open('w',newline='') as stream:
-        writer=csv.DictWriter(stream,fieldnames=['seconds','process_tree_rss_bytes','members','output_bytes','scratch_bytes']);writer.writeheader();writer.writerows(samples)
+        writer=csv.DictWriter(stream,fieldnames=RESOURCE_FIELDS);writer.writeheader();writer.writerows(samples)
     stage=strict_load(work/'staging.json',max_bytes=64*1024**2) if (work/'staging.json').is_file() else None
     coverage=[]
     if (work/'output/coverage.csv').is_file():
@@ -172,9 +220,14 @@ def run(args):
             need(not missing,'benchmark_missing_coverage')
             coverage=[{'arxiv_id':paper,**row} for paper,row in sorted(verified.items())]
         except (ValueError,OSError):
-            result.update(status='incomplete',stop_reason='invalid_parser_coverage')
+            result.update(status='incomplete',stop_reason=result['stop_reason'] or 'invalid_parser_coverage')
     write_json(destination/'private_result.json',{'source_marker_sha256':args.expected_marker_sha256,'exact_wrapper_command':command,'exact_parser_command':strict_load(work/'parser_command.json') if (work/'parser_command.json').is_file() else None,'cohort':cohort,'per_publication_parser_coverage':coverage})
-    complete=result['status']=='completed' and stage is not None and (work/'output/manifest.json').is_file() and len(coverage)==len(cohort)
+    final_output=None
+    if (work/'output').exists():
+        try:final_output=logical_bytes(work/'output')
+        except (OSError,ValueError):
+            result.update(status='incomplete',stop_reason=result['stop_reason'] or 'final_output_validation_failed')
+    complete=result['disk_sampling_state']=='complete' and result['status']=='completed' and stage is not None and (work/'output/manifest.json').is_file() and len(coverage)==len(cohort)
     public={'schema_version':1,'status':'prepared_for_review_not_released','benchmark_complete':complete,'measurement':result,'started_at':started,'finished_at':ended,
             'python':platform.python_version(),'cpu':platform.processor() or platform.machine(),'logical_cpus':os.cpu_count(),'host_ram_bytes':psutil.virtual_memory().total,
             'parser_commit':PARSER_COMMIT,'helper_commit':subprocess.check_output(['git','-C',str(Path(__file__).resolve().parents[2]),'rev-parse','HEAD'],text=True).strip(),
@@ -183,7 +236,7 @@ def run(args):
             'coverage_counters_observed':{k:sum(int(r[k]) for r in coverage) for k in ('versions_total','versions_parsed','versions_empty','versions_partial','versions_pending','versions_failed','missing','gather_failed')} if coverage else None,
             'coverage_rows_observed':len(coverage),'versions_failed':sum(int(r['versions_failed']) for r in coverage) if coverage else None,
             'staging_seconds':stage['seconds'] if stage else None,'staged_input_bytes':stage['input_bytes'] if stage else None,
-            'final_output_logical_bytes':logical_bytes(work/'output') if (work/'output').exists() else None,
+            'final_output_logical_bytes':final_output,
             'parser_command_template':'python -m parser.cli --persistent-root <isolated input> --out <isolated output> --no-resume --include-partial --workers 1 --timeout 30 --quiet',
             'parser_paper_seconds':{'scope':'per-publication coverage seconds, not staging-inclusive E2E','n':len(coverage),'sum':sum(float(r['seconds']) for r in coverage) if coverage else None,'mean':sum(float(r['seconds']) for r in coverage)/len(coverage) if coverage else None},
             'scope':'single CPU worker; bounded local staging plus parser and monitoring; excludes setup, prior downloads and Drive sync',
