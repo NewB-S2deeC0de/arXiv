@@ -1,0 +1,2 @@
+# Runtime only. No crawler/network dependencies; CI installs existing M2 test lock separately.
+pyarrow==23.0.1
