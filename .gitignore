@@ -9,3 +9,11 @@ __pycache__/
 docs/*
 
 scratch
+
+# BEGIN local implementation artifacts
+# Implementation reports, ledgers and task briefs stay in the workspace; never force-add.
+*[Ii][Mm][Pp][Ll][Ee][Mm][Ee][Nn][Tt][Aa][Tt][Ii][Oo][Nn]*.[Mm][Dd]
+*[Ii][Mm][Pp][Ll][Ee][Mm][Ee][Nn][Tt][Ii][Oo][Nn]*.[Mm][Dd]
+*[Ii][Mm][Pp][Ll][Ee][Nn][Mm][Ee][Nn][Tt][Ii][Oo][Nn]*.[Mm][Dd]
+.local-implementation-reports/
+# END local implementation artifacts
