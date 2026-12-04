@@ -8,6 +8,7 @@ __pycache__/
 # Keep working notes local; force-add a Markdown file only when explicitly requested.
 docs/*
 !docs/matching-e3.md
+!docs/m3-release-guide.md
 
 scratch
 

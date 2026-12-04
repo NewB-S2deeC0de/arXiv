@@ -145,8 +145,9 @@ An empty pool has a null score. A pool with only no-match labels has official
 MRR@5 of zero and a null matching-only score. A partition with zero labelled
 entries is rejected.
 
-Stage the publishable Parquet shards and the [Dataset Card](huggingface/README.md)
-in a new output directory:
+Stage the group intermediate in a new output directory. The default workflow
+publishes one dataset per member: the group intermediate has six tables and a
+checksummed package manifest, but no Dataset Card and cannot be uploaded directly.
 
 ```powershell
 python -m matching.upload_hf stage `
@@ -156,17 +157,21 @@ python -m matching.upload_hf stage `
   --labels "$labels" --mrr-report "$run/mrr_report.json"
 ```
 
-Stage checks cross-table keys, prediction coverage, card paths and row counts.
+Stage checks cross-table keys, prediction coverage and row counts.
 It exports
 the five corpus tables in full, selecting the six publication fields for
 `papers`, and partitions each table into shards of at most 50,000 rows by
 default. Use `--shard-rows` to set a different row count. Stage recalculates the
 evaluation and verifies the supplied report when `--mrr-report` is present.
 It records the scores, query counts, no-match counts, input hashes, E1
-release, and training receipt in the staged card and package manifest. Each
+release, and training receipt in the package manifest. Each
 invocation reads from a private copy of the files it processes. Reserve
 temporary space for the input copies and staged output. Upload requires a
-release package and verifies the staged digests before contacting the Hub.
+publishable release package and verifies the staged digests before contacting the Hub.
+For the uncommon case of publishing the entire group, explicitly pass
+`--card path/to/README.md` to stage. Only that opt-in workflow creates a group
+Dataset Card. `--intermediate` remains an explicit alias for the default and
+cannot be combined with `--card`.
 For development data, pass `--dev` to train, build, metrics, and stage.
 To reproduce the group score from shards, use `matching.metrics --dev` with
 the group prediction shards and the same frozen E1 labels, split, BibTeX, and
@@ -178,7 +183,19 @@ from that member's approved M1 snapshot. The command checks both the exact ID
 set from the frozen E1 publication provenance and the M1 file checksum
 against `config/matching-e3-package.json`. All six tables are filtered by the citing
 `arxiv_id`, so the referenced paper IDs may extend beyond the member's
-range. The card identifies the reported MRR@5 as group-wide.
+range. Extraction creates the Dataset Card once, after filtering, using the
+member ID, exact publication count, observed ID bounds and actual row counts
+of all six tables. It does not copy the group's descriptive body or present
+group counts as member counts. The card identifies reported MRR@5 as group-wide;
+no member-specific metric is claimed. The final card is included in the package
+checksum before upload. Do not edit the generated README in place; re-extract
+into a new output directory after any card-generator changes.
+
+Existing group packages with cards remain readable by `extract-member`; they
+do not need to be trained or staged again just to generate member cards.
+Changing only the packaging module does not require retraining: retain the
+verified prediction and training receipts. Use the committed packaging code
+through the normal checkout, not a manual Python-file replacement in Colab.
 
 ```powershell
 python -m matching.upload_hf extract-member `
